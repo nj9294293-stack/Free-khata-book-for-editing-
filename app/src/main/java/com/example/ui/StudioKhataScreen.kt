@@ -60,6 +60,7 @@ import com.example.ui.components.DeliveryHandoverModal
 import com.example.ui.components.EmptyKhataIllustrationCard
 import com.example.ui.components.EmptySearchResultsCard
 import com.example.ui.components.LedgerSearchAndFilterBar
+import com.example.ui.components.MixingStatusModal
 import com.example.ui.components.StudioBannerHeader
 import com.example.ui.components.SummaryKpiSection
 import com.example.util.KhataFormatters
@@ -325,7 +326,7 @@ fun StudioKhataScreen(
                                         viewModel.openAdvanceModal(prefillCustomerName = folder.displayName)
                                     },
                                     onEntryDetailClick = { entry -> viewModel.openCustomerDetail(entry.customer.id) },
-                                    onToggleMixingClick = { customer -> viewModel.toggleMixingStatus(customer) },
+                                    onToggleMixingClick = { customer -> viewModel.openMixingModal(customer.id) },
                                     onDeliveryClick = { customer -> viewModel.openDeliveryModal(customer.id) },
                                     onJamaClick = { entry -> viewModel.openPaymentModal(entry.customer.id) },
                                     onHisabCopyClick = { entry -> copyWhatsAppReminder(entry) },
@@ -369,7 +370,7 @@ fun StudioKhataScreen(
                                     CustomerLedgerTableRow(
                                         record = record,
                                         onRowClick = { viewModel.openCustomerDetail(record.customer.id) },
-                                        onToggleMixingClick = { viewModel.toggleMixingStatus(record.customer) },
+                                        onToggleMixingClick = { viewModel.openMixingModal(record.customer.id) },
                                         onDeliveryClick = { viewModel.openDeliveryModal(record.customer.id) },
                                         onJamaKareinClick = { viewModel.openPaymentModal(record.customer.id) },
                                         onCopyWhatsAppClick = { copyWhatsAppReminder(record) },
@@ -392,7 +393,7 @@ fun StudioKhataScreen(
                                 CustomerLedgerCard(
                                     record = record,
                                     onCardClick = { viewModel.openCustomerDetail(record.customer.id) },
-                                    onToggleMixingClick = { viewModel.toggleMixingStatus(record.customer) },
+                                    onToggleMixingClick = { viewModel.openMixingModal(record.customer.id) },
                                     onDeliveryClick = { viewModel.openDeliveryModal(record.customer.id) },
                                     onJamaKareinClick = { viewModel.openPaymentModal(record.customer.id) },
                                     onCopyWhatsAppClick = { copyWhatsAppReminder(record) },
@@ -422,9 +423,10 @@ fun StudioKhataScreen(
             nextSuggestedSerialNo = uiState.nextSuggestedSerialNo,
             customerWallets = uiState.customerWallets,
             onDismiss = { viewModel.closeCustomerForm() },
-            onSave = { serialNo, name, address, mobile, workType, totalBill, initialPaid, extraAdvanceDeposit, useAvailableAdvance, isMixingComplete, notes ->
+            onSave = { serialNo, entryDateMillis, name, address, mobile, workType, totalBill, initialPaid, extraAdvanceDeposit, useAvailableAdvance, isMixingComplete, mixingCompletedAtMillis, notes ->
                 viewModel.saveCustomer(
                     serialNo = serialNo,
+                    entryDateMillis = entryDateMillis,
                     name = name,
                     address = address,
                     mobile = mobile,
@@ -434,6 +436,7 @@ fun StudioKhataScreen(
                     extraAdvanceDeposit = extraAdvanceDeposit,
                     useAvailableAdvance = useAvailableAdvance,
                     isMixingComplete = isMixingComplete,
+                    mixingCompletedAtMillis = mixingCompletedAtMillis,
                     notes = notes
                 )
             }
@@ -483,7 +486,7 @@ fun StudioKhataScreen(
             record = record,
             customerAvailableAdvance = availableAdvance,
             onDismiss = { viewModel.closeCustomerDetail() },
-            onToggleMixingClick = { viewModel.toggleMixingStatus(record.customer) },
+            onToggleMixingClick = { viewModel.openMixingModal(record.customer.id) },
             onDeliveryClick = { viewModel.openDeliveryModal(record.customer.id) },
             onAddAdvanceClick = {
                 viewModel.closeCustomerDetail()
@@ -496,6 +499,28 @@ fun StudioKhataScreen(
             onCopyWhatsAppClick = { copyWhatsAppReminder(record) },
             onShareWhatsAppClick = { shareWhatsAppReminder(record) },
             onCallClick = { dialCustomer(record.customer.mobile) }
+        )
+    }
+
+    // Mixing Complete Status & Date Modal
+    uiState.mixingModalCustomer?.let { record ->
+        MixingStatusModal(
+            customer = record.customer,
+            onDismiss = { viewModel.closeMixingModal() },
+            onMarkComplete = { completedDateMillis ->
+                viewModel.saveMixingStatus(
+                    customer = record.customer,
+                    isComplete = true,
+                    completedAtMillis = completedDateMillis
+                )
+            },
+            onMarkPending = {
+                viewModel.saveMixingStatus(
+                    customer = record.customer,
+                    isComplete = false,
+                    completedAtMillis = null
+                )
+            }
         )
     }
 

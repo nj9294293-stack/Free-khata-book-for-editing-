@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CurrencyRupee
 import androidx.compose.material.icons.rounded.LocationOn
@@ -32,6 +33,8 @@ import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -42,9 +45,12 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -76,6 +82,7 @@ fun CustomerFormSheet(
     onDismiss: () -> Unit,
     onSave: (
         serialNo: Int,
+        entryDateMillis: Long,
         name: String,
         address: String,
         mobile: String,
@@ -85,6 +92,7 @@ fun CustomerFormSheet(
         extraAdvanceDeposit: Double,
         useAvailableAdvance: Boolean,
         isMixingComplete: Boolean,
+        mixingCompletedAtMillis: Long?,
         notes: String
     ) -> Unit
 ) {
@@ -120,15 +128,64 @@ fun CustomerFormSheet(
     }
     var initialPaidText by remember(formKey) { mutableStateOf("") }
     var extraAdvanceText by remember(formKey) { mutableStateOf("") }
+    var entryDateMillis by remember(formKey) {
+        mutableLongStateOf(editingCustomer?.createdAt ?: System.currentTimeMillis())
+    }
     var isMixingComplete by remember(formKey) {
         mutableStateOf(editingCustomer?.isMixingComplete ?: false)
     }
+    var mixingCompletedAtMillis by remember(formKey) {
+        mutableLongStateOf(editingCustomer?.mixingCompletedAtMillis ?: System.currentTimeMillis())
+    }
     var notes by remember(formKey) { mutableStateOf(editingCustomer?.notes.orEmpty()) }
+
+    var showEntryDatePicker by remember { mutableStateOf(false) }
+    var showMixingDatePicker by remember { mutableStateOf(false) }
 
     var serialError by remember { mutableStateOf<String?>(null) }
     var nameError by remember { mutableStateOf<String?>(null) }
     var workError by remember { mutableStateOf<String?>(null) }
     var billError by remember { mutableStateOf<String?>(null) }
+
+    if (showEntryDatePicker) {
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = entryDateMillis)
+        DatePickerDialog(
+            onDismissRequest = { showEntryDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let { entryDateMillis = it }
+                        showEntryDatePicker = false
+                    }
+                ) { Text("Chunein") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEntryDatePicker = false }) { Text("Cancel") }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+
+    if (showMixingDatePicker) {
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = mixingCompletedAtMillis)
+        DatePickerDialog(
+            onDismissRequest = { showMixingDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let { mixingCompletedAtMillis = it }
+                        showMixingDatePicker = false
+                    }
+                ) { Text("Chunein") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showMixingDatePicker = false }) { Text("Cancel") }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
 
     // Live case-insensitive lookup of existing Customer Advance Wallet & Orders
     val normalizedTypedKey = KhataFormatters.normalizeCustomerKey(name)
@@ -264,6 +321,61 @@ fun CustomerFormSheet(
                         .weight(0.6f)
                         .testTag("customer_name_input")
                 )
+            }
+
+            // Custom / Backdated Entry Date Selector ("Kaam / Entry Ki Tareekh")
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { showEntryDatePicker = true }
+                    .testTag("entry_date_selector")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CalendarMonth,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = stringResource(id = R.string.label_entry_date),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = KhataFormatters.formatDate(entryDateMillis),
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                text = "Purane record ke liye koi bhi pichhli tareekh chunein",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Badlein",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
 
             // Quick Autocomplete Existing Customer Chips (fills Name, Address, Mobile + triggers Wallet lookup!)
@@ -597,7 +709,7 @@ fun CustomerFormSheet(
                 }
             }
 
-            // Mixing Complete Checkbox Row
+            // Mixing Complete Checkbox + Inline Editable Mixing Date
             val mixingBg = if (isMixingComplete) semantic.whatsappTealContainer else MaterialTheme.colorScheme.surfaceContainerLow
             val mixingBorder = if (isMixingComplete) semantic.whatsappTeal.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outline
             Surface(
@@ -607,36 +719,79 @@ fun CustomerFormSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .clickable { isMixingComplete = !isMixingComplete }
                     .testTag("mixing_complete_checkbox_row")
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Checkbox(
-                        checked = isMixingComplete,
-                        onCheckedChange = { isMixingComplete = it },
-                        modifier = Modifier.testTag("mixing_complete_checkbox")
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(id = R.string.label_mixing_complete),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = if (isMixingComplete) semantic.whatsappTeal else MaterialTheme.colorScheme.onSurface
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { isMixingComplete = !isMixingComplete }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = isMixingComplete,
+                            onCheckedChange = { isMixingComplete = it },
+                            modifier = Modifier.testTag("mixing_complete_checkbox")
                         )
-                        Text(
-                            text = if (isMixingComplete) {
-                                "Editing / Mixing poora ho chuka hai"
-                            } else {
-                                "Tick karein agar video/photo mixing complete ho gaya ho"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(id = R.string.label_mixing_complete),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = if (isMixingComplete) semantic.whatsappTeal else MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (isMixingComplete) {
+                                    "Editing / Mixing poora ho chuka hai"
+                                } else {
+                                    "Tick karein agar video/photo mixing complete ho gaya ho"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    if (isMixingComplete) {
+                        HorizontalDivider(color = semantic.whatsappTeal.copy(alpha = 0.25f))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showMixingDatePicker = true }
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                                .testTag("form_mixing_date_selector"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CalendarMonth,
+                                    contentDescription = null,
+                                    tint = semantic.whatsappTeal,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column {
+                                    Text(
+                                        text = stringResource(id = R.string.label_mixing_date),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = KhataFormatters.formatDate(mixingCompletedAtMillis),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = semantic.whatsappTeal
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "Date Badlein",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = semantic.whatsappTeal,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
             }
@@ -687,6 +842,7 @@ fun CustomerFormSheet(
                     if (valid && parsedSerial != null && billVal != null) {
                         onSave(
                             parsedSerial,
+                            entryDateMillis,
                             trimmedName,
                             address.trim(),
                             mobile.trim(),
@@ -696,6 +852,7 @@ fun CustomerFormSheet(
                             extraAdvVal.coerceAtLeast(0.0),
                             availableAdvance > 0.005,
                             isMixingComplete,
+                            if (isMixingComplete) mixingCompletedAtMillis else null,
                             notes.trim()
                         )
                     }

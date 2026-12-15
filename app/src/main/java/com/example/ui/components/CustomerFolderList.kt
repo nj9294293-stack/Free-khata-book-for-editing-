@@ -9,6 +9,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -500,6 +502,7 @@ fun CustomerFolderCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FolderEntryItemCard(
     record: CustomerWithPayments,
@@ -536,49 +539,47 @@ private fun FolderEntryItemCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    SerialNumberTag(serialNo = customer.serialNo)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = customer.workType,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = KhataFormatters.formatDate(customer.createdAt) +
-                                if (customer.notes.isNotBlank()) " • ${customer.notes}" else "",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                SerialNumberTag(serialNo = customer.serialNo)
+                Spacer(modifier = Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = customer.workType,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "Entry: ${KhataFormatters.formatDate(customer.createdAt)}" +
+                            if (customer.notes.isNotBlank()) " • ${customer.notes}" else "",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
+            }
 
-                Spacer(modifier = Modifier.width(6.dp))
-
+            // Mixing Complete & Delivery ("De Diya") status badges with dates
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 MixingStatusBadge(
                     isComplete = customer.isMixingComplete,
+                    completedAtMillis = customer.mixingCompletedAtMillis,
                     onClick = onToggleMixingClick,
                     testTag = "folder_entry_mixing_${customer.id}"
                 )
+                DeliveryStatusBadge(
+                    customer = customer,
+                    onClick = onDeliveryClick,
+                    testTag = "folder_entry_de_diya_${customer.id}"
+                )
             }
-
-            // Delivery ("De Diya") status / handover button inside folder entry
-            DeliveryStatusBadge(
-                customer = customer,
-                onClick = onDeliveryClick,
-                testTag = "folder_entry_de_diya_${customer.id}"
-            )
 
             // Compact Financial Row
             Row(

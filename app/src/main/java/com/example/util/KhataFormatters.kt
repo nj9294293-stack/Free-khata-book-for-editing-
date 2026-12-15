@@ -66,12 +66,12 @@ object KhataFormatters {
     }
 
     fun formatDate(millis: Long): String {
-        val sdf = SimpleDateFormat("dd MMM yyyy", Locale.ENGLISH)
+        val sdf = SimpleDateFormat("dd/MM/yyyy", Locale.ENGLISH)
         return sdf.format(Date(millis))
     }
 
     fun formatShortDate(millis: Long): String {
-        val sdf = SimpleDateFormat("dd MMM", Locale.ENGLISH)
+        val sdf = SimpleDateFormat("dd/MM/yyyy", Locale.ENGLISH)
         return sdf.format(Date(millis))
     }
 
@@ -86,6 +86,18 @@ object KhataFormatters {
             .lowercase(Locale.ROOT)
     }
 
+    fun buildMixingSummaryText(
+        isComplete: Boolean,
+        completedAtMillis: Long?
+    ): String {
+        if (!isComplete) return "Pending"
+        return if (completedAtMillis != null && completedAtMillis > 0L) {
+            "Complete (${formatDate(completedAtMillis)})"
+        } else {
+            "Complete"
+        }
+    }
+
     fun buildDeliverySummaryText(
         isDelivered: Boolean,
         deliveryMedium: String,
@@ -93,8 +105,8 @@ object KhataFormatters {
     ): String {
         if (!isDelivered) return "Nahi (Baki Deni Hai)"
         val details = buildList {
-            if (deliveryMedium.isNotBlank()) add(deliveryMedium.trim())
             if (deliveredAtMillis != null && deliveredAtMillis > 0L) add(formatDate(deliveredAtMillis))
+            if (deliveryMedium.isNotBlank()) add(deliveryMedium.trim())
         }
         return if (details.isEmpty()) "Haan" else "Haan (${details.joinToString(" • ")})"
     }
@@ -104,7 +116,7 @@ object KhataFormatters {
         val bill = formatInr(c.totalBill)
         val paid = formatInr(record.totalPaid)
         val due = formatInr(record.remainingDue)
-        val mixingText = if (c.isMixingComplete) "Complete" else "Pending"
+        val mixingText = buildMixingSummaryText(c.isMixingComplete, c.mixingCompletedAtMillis)
         val deliveryText = buildDeliverySummaryText(c.isDelivered, c.deliveryMedium, c.deliveredAtMillis)
         val lastPayment = record.sortedPayments.firstOrNull()
         val lastPaymentLine = if (lastPayment != null) {
@@ -119,6 +131,7 @@ object KhataFormatters {
                 append("Namaste ${c.name} ji,\n\n")
                 append("*Studio Khata Book - Payment Summary*\n")
                 append("S. No.: #${c.serialNo}\n")
+                append("Entry Tareekh: ${formatDate(c.createdAt)}\n")
                 append("Naam: ${c.name}")
                 append(addressLine)
                 append("\nKaam: ${c.workType}\n")
@@ -135,6 +148,7 @@ object KhataFormatters {
                 append("Namaste ${c.name} ji,\n\n")
                 append("*Studio Khata Book - Hisab / Payment Reminder*\n")
                 append("S. No.: #${c.serialNo}\n")
+                append("Entry Tareekh: ${formatDate(c.createdAt)}\n")
                 append("Naam: ${c.name}")
                 append(addressLine)
                 append("\nKaam: ${c.workType}\n")

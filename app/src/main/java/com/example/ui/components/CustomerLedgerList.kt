@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddCard
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -64,6 +67,7 @@ import com.example.util.KhataFormatters
 @Composable
 fun MixingStatusBadge(
     isComplete: Boolean,
+    completedAtMillis: Long? = null,
     onClick: () -> Unit,
     testTag: String,
     modifier: Modifier = Modifier
@@ -71,6 +75,15 @@ fun MixingStatusBadge(
     val semantic = LocalKhataSemanticColors.current
     val fgColor = if (isComplete) semantic.whatsappTeal else semantic.partialAmber
     val bgColor = if (isComplete) semantic.whatsappTealContainer else semantic.partialAmberContainer
+    val label = if (isComplete) {
+        if (completedAtMillis != null && completedAtMillis > 0L) {
+            "✓ Mixing Complete • ${KhataFormatters.formatDate(completedAtMillis)}"
+        } else {
+            "✓ ${stringResource(id = R.string.label_mixing_complete)}"
+        }
+    } else {
+        stringResource(id = R.string.label_mixing_pending)
+    }
 
     Surface(
         modifier = modifier
@@ -94,15 +107,12 @@ fun MixingStatusBadge(
                 modifier = Modifier.size(15.dp)
             )
             Text(
-                text = if (isComplete) {
-                    stringResource(id = R.string.label_mixing_complete)
-                } else {
-                    stringResource(id = R.string.label_mixing_pending)
-                },
+                text = label,
                 style = MaterialTheme.typography.labelSmall,
                 color = fgColor,
                 fontWeight = FontWeight.Bold,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -141,11 +151,14 @@ fun DeliveryStatusBadge(
     val bgColor = if (isDelivered) semantic.paidGreenContainer else semantic.billIndigoContainer
 
     val label = if (isDelivered) {
-        val extras = buildList {
-            if (customer.deliveryMedium.isNotBlank()) add(customer.deliveryMedium)
-            customer.deliveredAtMillis?.takeIf { it > 0L }?.let { add(KhataFormatters.formatShortDate(it)) }
+        val datePart = customer.deliveredAtMillis?.takeIf { it > 0L }?.let { KhataFormatters.formatDate(it) }
+        val mediumPart = customer.deliveryMedium.trim().takeIf { it.isNotEmpty() }
+        when {
+            datePart != null && mediumPart != null -> "✓ De Diya • $datePart ($mediumPart)"
+            datePart != null -> "✓ De Diya • $datePart"
+            mediumPart != null -> "✓ De Diya ($mediumPart)"
+            else -> "✓ De Diya"
         }
-        if (extras.isEmpty()) "✓ De Diya" else "✓ De Diya • ${extras.joinToString(" ")}"
     } else {
         stringResource(id = R.string.action_de_diya)
     }
@@ -183,6 +196,7 @@ fun DeliveryStatusBadge(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CustomerLedgerCard(
     record: CustomerWithPayments,
@@ -313,7 +327,7 @@ fun CustomerLedgerCard(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Work / Service + Clickable Mixing Status Badge
+            // Work / Service + Entry Date Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -347,32 +361,43 @@ fun CustomerLedgerCard(
 
                 Spacer(modifier = Modifier.width(8.dp))
 
-                MixingStatusBadge(
-                    isComplete = customer.isMixingComplete,
-                    onClick = onToggleMixingClick,
-                    testTag = "mixing_badge_${customer.id}"
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CalendarMonth,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = KhataFormatters.formatDate(customer.createdAt),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Delivery ("De Diya") status badge / action button
-            Row(
+            // Mixing Complete & Delivery ("De Diya") status badges with dates
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                MixingStatusBadge(
+                    isComplete = customer.isMixingComplete,
+                    completedAtMillis = customer.mixingCompletedAtMillis,
+                    onClick = onToggleMixingClick,
+                    testTag = "mixing_badge_${customer.id}"
+                )
                 DeliveryStatusBadge(
                     customer = customer,
                     onClick = onDeliveryClick,
                     testTag = "de_diya_button_${customer.id}"
-                )
-                Text(
-                    text = if (customer.isDelivered) "Tap to edit/undo" else "Pendrive / Hard Disk handover",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
                 )
             }
 
@@ -576,6 +601,7 @@ fun CustomerLedgerTableHeader(modifier: Modifier = Modifier) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CustomerLedgerTableRow(
     record: CustomerWithPayments,
@@ -630,6 +656,11 @@ fun CustomerLedgerTableRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                Text(
+                    text = "Entry: ${KhataFormatters.formatDate(customer.createdAt)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             Column(
@@ -642,9 +673,13 @@ fun CustomerLedgerTableRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     MixingStatusBadge(
                         isComplete = customer.isMixingComplete,
+                        completedAtMillis = customer.mixingCompletedAtMillis,
                         onClick = onToggleMixingClick,
                         testTag = "mixing_table_badge_${customer.id}"
                     )

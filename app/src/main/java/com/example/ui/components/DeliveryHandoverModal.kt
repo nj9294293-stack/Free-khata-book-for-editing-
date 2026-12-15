@@ -71,9 +71,7 @@ fun DeliveryHandoverModal(
     val semantic = LocalKhataSemanticColors.current
 
     var deliveryMedium by remember(customer.id, customer.deliveryMedium) {
-        mutableStateOf(
-            customer.deliveryMedium.ifBlank { KhataFormatters.DELIVERY_MEDIUM_PRESETS.first() }
-        )
+        mutableStateOf(customer.deliveryMedium)
     }
     var selectedDateMillis by remember(customer.id, customer.deliveredAtMillis) {
         mutableLongStateOf(customer.deliveredAtMillis ?: System.currentTimeMillis())
@@ -197,9 +195,9 @@ fun DeliveryHandoverModal(
                     }
                 }
 
-                // Delivery Medium Selection Chips
+                // Delivery Medium Selection Chips (Optional)
                 Text(
-                    text = "Kis Medium se Diya (Pendrive / Hard Disk):",
+                    text = "Kis Medium se Diya (Optional — Pendrive / Hard Disk):",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.SemiBold
@@ -212,9 +210,10 @@ fun DeliveryHandoverModal(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     KhataFormatters.DELIVERY_MEDIUM_PRESETS.forEach { preset ->
+                        val isSelected = deliveryMedium.equals(preset, ignoreCase = true)
                         FilterChip(
-                            selected = deliveryMedium.equals(preset, ignoreCase = true),
-                            onClick = { deliveryMedium = preset },
+                            selected = isSelected,
+                            onClick = { deliveryMedium = if (isSelected) "" else preset },
                             label = { Text(preset) },
                             modifier = Modifier.testTag("delivery_medium_chip_${preset.lowercase().replace(" ", "_")}")
                         )
@@ -227,6 +226,13 @@ fun DeliveryHandoverModal(
                     label = { Text("Medium / Note (Optional)") },
                     placeholder = { Text("Jaise: Pendrive, Hard Disk, 64GB Drive...") },
                     leadingIcon = { Icon(Icons.Rounded.Usb, contentDescription = null) },
+                    trailingIcon = {
+                        if (deliveryMedium.isNotEmpty()) {
+                            IconButton(onClick = { deliveryMedium = "" }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Clear delivery medium")
+                            }
+                        }
+                    },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                     shape = RoundedCornerShape(14.dp),
@@ -261,7 +267,7 @@ fun DeliveryHandoverModal(
                             Spacer(modifier = Modifier.width(10.dp))
                             Column {
                                 Text(
-                                    text = "Delivery Tarikh (Date)",
+                                    text = "De Diya Ki Tareekh (Delivery Date)",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

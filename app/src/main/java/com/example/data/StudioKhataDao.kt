@@ -37,8 +37,19 @@ interface StudioKhataDao {
     @Update
     suspend fun updateCustomer(customer: CustomerEntity)
 
-    @Query("UPDATE customers SET isMixingComplete = :isComplete WHERE id = :customerId")
-    suspend fun updateMixingStatus(customerId: Long, isComplete: Boolean)
+    @Query(
+        """
+        UPDATE customers
+        SET isMixingComplete = :isComplete,
+            mixingCompletedAtMillis = :completedAtMillis
+        WHERE id = :customerId
+        """
+    )
+    suspend fun updateMixingStatus(
+        customerId: Long,
+        isComplete: Boolean,
+        completedAtMillis: Long?
+    )
 
     @Query(
         """
@@ -198,6 +209,7 @@ interface StudioKhataDao {
                     workType = record.workType.trim().ifEmpty { "Studio Work" },
                     totalBill = record.totalBill.coerceAtLeast(0.0),
                     isMixingComplete = record.isMixingComplete,
+                    mixingCompletedAtMillis = record.mixingCompletedAtMillis,
                     isDelivered = record.isDelivered,
                     deliveredAtMillis = record.deliveredAtMillis,
                     deliveryMedium = record.deliveryMedium.trim(),

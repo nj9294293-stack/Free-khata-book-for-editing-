@@ -6,7 +6,7 @@ import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 
 @JsonClass(generateAdapter = true)
 data class KhataBackupPayload(
-    val version: Int = 4,
+    val version: Int = 5,
     val appName: String = "Studio Khata Book",
     val exportedAtMillis: Long = System.currentTimeMillis(),
     val customers: List<BackupCustomerRecord> = emptyList(),
@@ -22,6 +22,7 @@ data class BackupCustomerRecord(
     val workType: String = "",
     val totalBill: Double = 0.0,
     val isMixingComplete: Boolean = false,
+    val mixingCompletedAtMillis: Long? = null,
     val isDelivered: Boolean = false,
     val deliveredAtMillis: Long? = null,
     val deliveryMedium: String = "",
@@ -62,7 +63,7 @@ object KhataBackupSerializer {
         advanceTransactions: List<AdvanceTransactionEntity>
     ): String {
         val payload = KhataBackupPayload(
-            version = 4,
+            version = 5,
             appName = "Studio Khata Book",
             exportedAtMillis = System.currentTimeMillis(),
             customers = records.map { entry ->
@@ -74,6 +75,7 @@ object KhataBackupSerializer {
                     workType = entry.customer.workType,
                     totalBill = entry.customer.totalBill,
                     isMixingComplete = entry.customer.isMixingComplete,
+                    mixingCompletedAtMillis = entry.customer.mixingCompletedAtMillis,
                     isDelivered = entry.customer.isDelivered,
                     deliveredAtMillis = entry.customer.deliveredAtMillis,
                     deliveryMedium = entry.customer.deliveryMedium,

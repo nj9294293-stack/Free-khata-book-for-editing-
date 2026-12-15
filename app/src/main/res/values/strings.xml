@@ -37,6 +37,8 @@
     <string name="label_baki_raqam">Baki Raqam (₹)</string>
     <string name="label_mixing_complete">Mixing Complete</string>
     <string name="label_mixing_pending">Mixing Pending</string>
+    <string name="label_entry_date">Kaam / Entry Ki Tareekh</string>
+    <string name="label_mixing_date">Mixing Complete Ki Tareekh</string>
     <string name="kpi_kul_advance">Kul Bacha Advance</string>
     <string name="action_advance_jodein">Advance Jodein</string>
     <string name="label_extra_advance">Extra Advance (Wallet Mein ₹)</string>

@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -62,7 +64,7 @@ import com.example.ui.theme.AmountTextStyle
 import com.example.ui.theme.LocalKhataSemanticColors
 import com.example.util.KhataFormatters
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CustomerDetailSheet(
     record: CustomerWithPayments,
@@ -173,7 +175,7 @@ fun CustomerDetailSheet(
                     }
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "${customer.workType} • ${KhataFormatters.formatDate(customer.createdAt)}",
+                        text = "${customer.workType} • Entry: ${KhataFormatters.formatDate(customer.createdAt)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -202,9 +204,13 @@ fun CustomerDetailSheet(
                         )
                     }
                     Spacer(modifier = Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         MixingStatusBadge(
                             isComplete = customer.isMixingComplete,
+                            completedAtMillis = customer.mixingCompletedAtMillis,
                             onClick = onToggleMixingClick,
                             testTag = "detail_mixing_badge_${customer.id}"
                         )

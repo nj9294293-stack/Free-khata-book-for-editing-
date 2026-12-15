@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [CustomerEntity::class, PaymentEntity::class, AdvanceTransactionEntity::class],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class StudioKhataDatabase : RoomDatabase() {
@@ -70,6 +70,12 @@ abstract class StudioKhataDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE customers ADD COLUMN mixingCompletedAtMillis INTEGER")
+            }
+        }
+
         fun getInstance(context: Context): StudioKhataDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -77,7 +83,7 @@ abstract class StudioKhataDatabase : RoomDatabase() {
                     StudioKhataDatabase::class.java,
                     "studio_khata_book.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { INSTANCE = it }
             }

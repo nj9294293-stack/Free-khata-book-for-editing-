@@ -14,6 +14,7 @@ class StudioKhataRepository(
 
     suspend fun addCustomer(
         serialNo: Int,
+        entryDateMillis: Long,
         name: String,
         address: String,
         mobile: String,
@@ -23,12 +24,17 @@ class StudioKhataRepository(
         extraAdvanceDeposit: Double,
         useAvailableAdvance: Boolean,
         isMixingComplete: Boolean,
+        mixingCompletedAtMillis: Long?,
         notes: String
     ): AdvanceAdjustedSaveResult {
-        val now = System.currentTimeMillis()
         val safeSerial = if (serialNo > 0) serialNo else ((dao.getMaxSerialNo() ?: 0) + 1)
         val cleanName = name.trim()
         val customerKey = KhataFormatters.normalizeCustomerKey(cleanName)
+        val effectiveMixingDate = if (isMixingComplete) {
+            mixingCompletedAtMillis ?: entryDateMillis
+        } else {
+            null
+        }
         return dao.insertCustomerWithPaymentsAndAdvance(
             customer = CustomerEntity(
                 serialNo = safeSerial,
@@ -38,44 +44,62 @@ class StudioKhataRepository(
                 workType = workType.trim(),
                 totalBill = totalBill.coerceAtLeast(0.0),
                 isMixingComplete = isMixingComplete,
+                mixingCompletedAtMillis = effectiveMixingDate,
                 notes = notes.trim(),
-                createdAt = now
+                createdAt = entryDateMillis
             ),
             customerKey = customerKey,
             initialPaymentAmount = initialPaid.coerceAtLeast(0.0),
             extraAdvanceDeposit = extraAdvanceDeposit.coerceAtLeast(0.0),
             useAvailableAdvance = useAvailableAdvance,
-            transactionDateMillis = now
+            transactionDateMillis = entryDateMillis
         )
     }
 
     suspend fun updateCustomer(
         existing: CustomerEntity,
         serialNo: Int,
+        entryDateMillis: Long,
         name: String,
         address: String,
         mobile: String,
         workType: String,
         totalBill: Double,
         isMixingComplete: Boolean,
+        mixingCompletedAtMillis: Long?,
         notes: String
     ) {
+        val effectiveMixingDate = if (isMixingComplete) {
+            mixingCompletedAtMillis ?: existing.mixingCompletedAtMillis ?: System.currentTimeMillis()
+        } else {
+            null
+        }
         dao.updateCustomer(
             existing.copy(
                 serialNo = if (serialNo > 0) serialNo else existing.serialNo,
+                createdAt = entryDateMillis,
                 name = name.trim(),
                 address = address.trim(),
                 mobile = mobile.trim(),
                 workType = workType.trim(),
                 totalBill = totalBill.coerceAtLeast(0.0),
                 isMixingComplete = isMixingComplete,
+                mixingCompletedAtMillis = effectiveMixingDate,
                 notes = notes.trim()
             )
         )
     }
 
-    suspend fun toggleMixingStatus(customerId: Long, isComplete: Boolean) {
-        dao.updateMixingStatus(customerId, isComplete)
+    suspend fun updateMixingStatus(
+        customerId: Long,
+        isComplete: Boolean,
+        completedAtMillis: Long?
+    ) {
+        dao.updateMixingStatus(
+            customerId = customerId,
+            isComplete = isComplete,
+            completedAtMillis = if (isComplete) (completedAtMillis ?: System.currentTimeMillis()) else null
+        )
     }
 
     suspend fun updateDeliveryStatus(

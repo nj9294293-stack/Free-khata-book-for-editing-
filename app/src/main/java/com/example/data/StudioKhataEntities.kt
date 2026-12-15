@@ -17,6 +17,7 @@ data class CustomerEntity(
     val workType: String,
     val totalBill: Double,
     val isMixingComplete: Boolean = false,
+    val mixingCompletedAtMillis: Long? = null,
     val isDelivered: Boolean = false,
     val deliveredAtMillis: Long? = null,
     val deliveryMedium: String = "",

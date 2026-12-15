@@ -114,6 +114,7 @@ data class StudioKhataUiState(
     val formPrefill: CustomerFormPrefill? = null,
     val paymentModalCustomerId: Long? = null,
     val detailCustomerId: Long? = null,
+    val mixingModalCustomerId: Long? = null,
     val deliveryModalCustomerId: Long? = null,
     val isAdvanceModalOpen: Boolean = false,
     val advanceModalCustomerName: String = "",
@@ -126,6 +127,9 @@ data class StudioKhataUiState(
 
     val detailCustomer: CustomerWithPayments?
         get() = detailCustomerId?.let { id -> allCustomers.firstOrNull { it.customer.id == id } }
+
+    val mixingModalCustomer: CustomerWithPayments?
+        get() = mixingModalCustomerId?.let { id -> allCustomers.firstOrNull { it.customer.id == id } }
 
     val deliveryModalCustomer: CustomerWithPayments?
         get() = deliveryModalCustomerId?.let { id -> allCustomers.firstOrNull { it.customer.id == id } }
@@ -145,6 +149,7 @@ private data class ModalControlsState(
     val formPrefill: CustomerFormPrefill? = null,
     val paymentModalCustomerId: Long? = null,
     val detailCustomerId: Long? = null,
+    val mixingModalCustomerId: Long? = null,
     val deliveryModalCustomerId: Long? = null,
     val isAdvanceModalOpen: Boolean = false,
     val advanceModalCustomerName: String = "",
@@ -386,6 +391,7 @@ class StudioKhataViewModel(
             formPrefill = modals.formPrefill,
             paymentModalCustomerId = modals.paymentModalCustomerId,
             detailCustomerId = modals.detailCustomerId,
+            mixingModalCustomerId = modals.mixingModalCustomerId,
             deliveryModalCustomerId = modals.deliveryModalCustomerId,
             isAdvanceModalOpen = modals.isAdvanceModalOpen,
             advanceModalCustomerName = modals.advanceModalCustomerName,
@@ -462,6 +468,14 @@ class StudioKhataViewModel(
         modalState.value = modalState.value.copy(detailCustomerId = null)
     }
 
+    fun openMixingModal(customerId: Long) {
+        modalState.value = modalState.value.copy(mixingModalCustomerId = customerId)
+    }
+
+    fun closeMixingModal() {
+        modalState.value = modalState.value.copy(mixingModalCustomerId = null)
+    }
+
     fun openDeliveryModal(customerId: Long) {
         modalState.value = modalState.value.copy(deliveryModalCustomerId = customerId)
     }
@@ -498,6 +512,7 @@ class StudioKhataViewModel(
 
     fun saveCustomer(
         serialNo: Int,
+        entryDateMillis: Long,
         name: String,
         address: String,
         mobile: String,
@@ -507,6 +522,7 @@ class StudioKhataViewModel(
         extraAdvanceDeposit: Double,
         useAvailableAdvance: Boolean,
         isMixingComplete: Boolean,
+        mixingCompletedAtMillis: Long?,
         notes: String
     ) {
         val editing = modalState.value.editingCustomer
@@ -514,6 +530,7 @@ class StudioKhataViewModel(
             if (editing == null) {
                 val result = repository.addCustomer(
                     serialNo = serialNo,
+                    entryDateMillis = entryDateMillis,
                     name = name,
                     address = address,
                     mobile = mobile,
@@ -523,6 +540,7 @@ class StudioKhataViewModel(
                     extraAdvanceDeposit = extraAdvanceDeposit,
                     useAvailableAdvance = useAvailableAdvance,
                     isMixingComplete = isMixingComplete,
+                    mixingCompletedAtMillis = mixingCompletedAtMillis,
                     notes = notes
                 )
                 val folderKey = KhataFormatters.normalizeCustomerKey(name)
@@ -544,12 +562,14 @@ class StudioKhataViewModel(
                 repository.updateCustomer(
                     existing = editing,
                     serialNo = serialNo,
+                    entryDateMillis = entryDateMillis,
                     name = name,
                     address = address,
                     mobile = mobile,
                     workType = workType,
                     totalBill = totalBill,
                     isMixingComplete = isMixingComplete,
+                    mixingCompletedAtMillis = mixingCompletedAtMillis,
                     notes = notes
                 )
                 closeCustomerForm()
@@ -583,12 +603,25 @@ class StudioKhataViewModel(
         }
     }
 
-    fun toggleMixingStatus(customer: CustomerEntity) {
-        val newStatus = !customer.isMixingComplete
+    fun saveMixingStatus(
+        customer: CustomerEntity,
+        isComplete: Boolean,
+        completedAtMillis: Long?
+    ) {
         viewModelScope.launch {
-            repository.toggleMixingStatus(customer.id, newStatus)
-            val statusText = if (newStatus) "Mixing Complete" else "Mixing Pending"
-            _snackbarEvents.emit("#${customer.serialNo} (${customer.name}): $statusText mark ho gaya!")
+            repository.updateMixingStatus(
+                customerId = customer.id,
+                isComplete = isComplete,
+                completedAtMillis = completedAtMillis
+            )
+            closeMixingModal()
+            val msg = if (isComplete) {
+                val datePart = completedAtMillis?.let { " • ${KhataFormatters.formatDate(it)}" }.orEmpty()
+                "#${customer.serialNo} (${customer.name}): ✓ Mixing Complete$datePart mark ho gaya!"
+            } else {
+                "#${customer.serialNo} (${customer.name}): Wapas Mixing Pending mark ho gaya."
+            }
+            _snackbarEvents.emit(msg)
         }
     }
 
@@ -608,7 +641,8 @@ class StudioKhataViewModel(
             closeDeliveryModal()
             val msg = if (isDelivered) {
                 val mediumPart = if (deliveryMedium.isNotBlank()) " (${deliveryMedium.trim()})" else ""
-                "#${customer.serialNo} (${customer.name}): ✓ De Diya$mediumPart mark ho gaya!"
+                val datePart = deliveredAtMillis?.let { " • ${KhataFormatters.formatDate(it)}" }.orEmpty()
+                "#${customer.serialNo} (${customer.name}): ✓ De Diya$datePart$mediumPart mark ho gaya!"
             } else {
                 "#${customer.serialNo} (${customer.name}): Wapas 'Baki Deni Hai' mark ho gaya."
             }
@@ -624,6 +658,9 @@ class StudioKhataViewModel(
             }
             if (modalState.value.paymentModalCustomerId == customer.id) {
                 closePaymentModal()
+            }
+            if (modalState.value.mixingModalCustomerId == customer.id) {
+                closeMixingModal()
             }
             if (modalState.value.deliveryModalCustomerId == customer.id) {
                 closeDeliveryModal()
