@@ -12,12 +12,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CurrencyRupee
 import androidx.compose.material.icons.rounded.LocationOn
@@ -25,11 +27,14 @@ import androidx.compose.material.icons.rounded.MovieCreation
 import androidx.compose.material.icons.rounded.Notes
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Phone
+import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Tag
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -52,9 +57,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.CustomerEntity
 import com.example.ui.CustomerFormPrefill
+import com.example.ui.CustomerWalletProfile
 import com.example.ui.theme.AmountTextStyle
 import com.example.ui.theme.LocalKhataSemanticColors
 import com.example.util.KhataFormatters
@@ -65,6 +72,7 @@ fun CustomerFormSheet(
     editingCustomer: CustomerEntity?,
     prefill: CustomerFormPrefill?,
     nextSuggestedSerialNo: Int,
+    customerWallets: Map<String, CustomerWalletProfile>,
     onDismiss: () -> Unit,
     onSave: (
         serialNo: Int,
@@ -74,6 +82,8 @@ fun CustomerFormSheet(
         workType: String,
         totalBill: Double,
         initialPaid: Double,
+        extraAdvanceDeposit: Double,
+        useAvailableAdvance: Boolean,
         isMixingComplete: Boolean,
         notes: String
     ) -> Unit
@@ -109,6 +119,7 @@ fun CustomerFormSheet(
         )
     }
     var initialPaidText by remember(formKey) { mutableStateOf("") }
+    var extraAdvanceText by remember(formKey) { mutableStateOf("") }
     var isMixingComplete by remember(formKey) {
         mutableStateOf(editingCustomer?.isMixingComplete ?: false)
     }
@@ -119,10 +130,45 @@ fun CustomerFormSheet(
     var workError by remember { mutableStateOf<String?>(null) }
     var billError by remember { mutableStateOf<String?>(null) }
 
+    // Live case-insensitive lookup of existing Customer Advance Wallet & Orders
+    val normalizedTypedKey = KhataFormatters.normalizeCustomerKey(name)
+    val matchedWalletProfile = remember(normalizedTypedKey, customerWallets) {
+        if (normalizedTypedKey.isNotEmpty()) customerWallets[normalizedTypedKey] else null
+    }
+    val availableAdvance = if (!isEditing) matchedWalletProfile?.availableAdvance ?: 0.0 else 0.0
+
+    // Autocomplete suggestions when typing a customer's name
+    val matchingCustomerSuggestions = remember(name, customerWallets, isEditing) {
+        if (isEditing) {
+            emptyList()
+        } else {
+            val query = name.trim().lowercase()
+            customerWallets.values
+                .filter { profile ->
+                    if (query.isEmpty()) {
+                        profile.availableAdvance > 0.005 || profile.ordersCount > 0
+                    } else {
+                        profile.displayName.lowercase().contains(query) &&
+                            profile.customerKey != normalizedTypedKey
+                    }
+                }
+                .sortedWith(
+                    compareByDescending<CustomerWalletProfile> { it.availableAdvance }
+                        .thenByDescending { it.ordersCount }
+                )
+                .take(4)
+        }
+    }
+
+    // Automatic Deduction Math (exact formula requested)
     val parsedBill = totalBillText.trim().toDoubleOrNull() ?: 0.0
     val parsedInitialPaid = initialPaidText.trim().toDoubleOrNull() ?: 0.0
-    val autoBaki = (parsedBill - parsedInitialPaid).coerceAtLeast(0.0)
-    val isOverPaid = !isEditing && parsedInitialPaid > parsedBill && parsedBill > 0.0
+    val parsedExtraAdvance = extraAdvanceText.trim().toDoubleOrNull() ?: 0.0
+
+    val adjustedFromAdvance = minOf(parsedBill, availableAdvance)
+    val remainingAdvanceAfter = (availableAdvance - adjustedFromAdvance + parsedExtraAdvance).coerceAtLeast(0.0)
+    val netBaki = (parsedBill - adjustedFromAdvance - parsedInitialPaid).coerceAtLeast(0.0)
+    val isOverPaid = !isEditing && (adjustedFromAdvance + parsedInitialPaid) > parsedBill + 0.005 && parsedBill > 0.0
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -150,7 +196,7 @@ fun CustomerFormSheet(
                         text = when {
                             isEditing -> "Entry Update Karein"
                             prefill != null -> "${prefill.name} — Naya Kaam"
-                            else -> "Nayi Entry / Kaam Jodein"
+                            else -> "Naya Grahak / Mixing Entry"
                         },
                         style = MaterialTheme.typography.headlineSmall
                     )
@@ -196,7 +242,7 @@ fun CustomerFormSheet(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
-                        .weight(0.42f)
+                        .weight(0.4f)
                         .testTag("customer_serial_input")
                 )
 
@@ -212,14 +258,95 @@ fun CustomerFormSheet(
                     isError = nameError != null,
                     supportingText = nameError?.let { err -> { Text(err) } },
                     singleLine = true,
-                    keyboardOptions = KeyboardCapitalization.Words.let {
-                        KeyboardOptions(capitalization = it)
-                    },
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
-                        .weight(0.58f)
+                        .weight(0.6f)
                         .testTag("customer_name_input")
                 )
+            }
+
+            // Quick Autocomplete Existing Customer Chips (fills Name, Address, Mobile + triggers Wallet lookup!)
+            if (matchingCustomerSuggestions.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    matchingCustomerSuggestions.forEach { profile ->
+                        AssistChip(
+                            onClick = {
+                                name = profile.displayName
+                                if (address.isBlank() && profile.address.isNotBlank()) {
+                                    address = profile.address
+                                }
+                                if (mobile.isBlank() && profile.mobile.isNotBlank()) {
+                                    mobile = profile.mobile
+                                }
+                                nameError = null
+                            },
+                            label = {
+                                Text(
+                                    text = if (profile.availableAdvance > 0.005) {
+                                        "${profile.displayName} • Adv ${KhataFormatters.formatInr(profile.availableAdvance)}"
+                                    } else {
+                                        "${profile.displayName} (${profile.ordersCount})"
+                                    }
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+
+            // LIVE CUSTOMER ADVANCE WALLET BANNER when typing / selecting a matching customer
+            if (!isEditing && matchedWalletProfile != null) {
+                val hasAdvance = matchedWalletProfile.availableAdvance > 0.005
+                val bannerColor = if (hasAdvance) semantic.customerGold else semantic.billIndigo
+                val bannerBg = if (hasAdvance) semantic.customerGoldContainer else semantic.billIndigoContainer
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = bannerBg,
+                    border = BorderStroke(1.dp, bannerColor.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("live_customer_advance_banner")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AccountBalanceWallet,
+                                contentDescription = null,
+                                tint = bannerColor,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = "Pehle se Jama Advance: ${KhataFormatters.formatInr(matchedWalletProfile.availableAdvance)}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = bannerColor,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "${matchedWalletProfile.ordersCount} Orders / Mixings recorded (${matchedWalletProfile.mixingCompleteCount} Mixing Complete)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             // Address (Pata) & Mobile Number
@@ -347,61 +474,125 @@ fun CustomerFormSheet(
                 }
             }
 
-            // Auto-calculated Baki Raqam live preview (for new entries)
+            // Optional Extra Advance Deposit to Customer Wallet (during entry)
             if (!isEditing) {
+                OutlinedTextField(
+                    value = extraAdvanceText,
+                    onValueChange = { input ->
+                        if (isValidDecimalInput(input)) {
+                            extraAdvanceText = input
+                        }
+                    },
+                    label = { Text(stringResource(id = R.string.label_extra_advance)) },
+                    placeholder = { Text("Optional: Aage ke kaam ke liye advance") },
+                    leadingIcon = { Icon(Icons.Rounded.Savings, contentDescription = null) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("customer_extra_advance_input")
+                )
+            }
+
+            // Live Auto-Deduction & Baki Raqam Preview Card (for new entries)
+            if (!isEditing) {
+                val showAdvanceBreakdown = availableAdvance > 0.005 || parsedExtraAdvance > 0.005
                 val bakiColor = when {
                     isOverPaid -> semantic.partialAmber
-                    autoBaki <= 0.005 && parsedBill > 0.0 -> semantic.paidGreen
-                    parsedInitialPaid > 0.0 -> semantic.partialAmber
+                    netBaki <= 0.005 && parsedBill > 0.0 -> semantic.paidGreen
+                    (adjustedFromAdvance + parsedInitialPaid) > 0.005 -> semantic.partialAmber
                     parsedBill > 0.0 -> semantic.dueRed
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 }
                 val bakiBg = when {
                     isOverPaid -> semantic.partialAmberContainer
-                    autoBaki <= 0.005 && parsedBill > 0.0 -> semantic.paidGreenContainer
-                    parsedInitialPaid > 0.0 -> semantic.partialAmberContainer
+                    netBaki <= 0.005 && parsedBill > 0.0 -> semantic.paidGreenContainer
+                    (adjustedFromAdvance + parsedInitialPaid) > 0.005 -> semantic.partialAmberContainer
                     parsedBill > 0.0 -> semantic.dueRedContainer
                     else -> MaterialTheme.colorScheme.surfaceContainerLow
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = bakiBg,
-                    border = BorderStroke(1.dp, bakiColor.copy(alpha = 0.35f)),
+                    border = BorderStroke(1.dp, bakiColor.copy(alpha = 0.4f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("auto_baki_preview_card")
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        if (showAdvanceBreakdown) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Advance se Kata:",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = semantic.whatsappTeal,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = KhataFormatters.formatInr(adjustedFromAdvance),
+                                    style = AmountTextStyle.copy(fontSize = 14.sp),
+                                    color = semantic.whatsappTeal
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Bacha Advance:",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = semantic.customerGold,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = KhataFormatters.formatInr(remainingAdvanceAfter),
+                                    style = AmountTextStyle.copy(fontSize = 14.sp),
+                                    color = semantic.customerGold
+                                )
+                            }
+                            HorizontalDivider(color = bakiColor.copy(alpha = 0.2f))
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(id = R.string.label_baki_raqam),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = bakiColor,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = when {
+                                        isOverPaid -> "Jama + Advance, Kul Bill se zyada hai"
+                                        netBaki <= 0.005 && parsedBill > 0.0 -> "Full Payment Clear!"
+                                        showAdvanceBreakdown -> "Kul Bill - Advance Kata - Aaj Jama"
+                                        else -> "Kul Bill - Aaj Jama"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = bakiColor.copy(alpha = 0.85f)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = stringResource(id = R.string.label_baki_raqam),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = bakiColor,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = when {
-                                    isOverPaid -> "Jama raqam Kul Bill se zyada hai"
-                                    autoBaki <= 0.005 && parsedBill > 0.0 -> "Full Payment Clear!"
-                                    else -> "Kul Bill - Aaj Jama"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = bakiColor.copy(alpha = 0.85f)
+                                text = KhataFormatters.formatInr(netBaki),
+                                style = AmountTextStyle,
+                                color = bakiColor
                             )
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = KhataFormatters.formatInr(autoBaki),
-                            style = AmountTextStyle,
-                            color = bakiColor
-                        )
                     }
                 }
             }
@@ -473,6 +664,7 @@ fun CustomerFormSheet(
                     val trimmedWork = workType.trim()
                     val billVal = totalBillText.trim().toDoubleOrNull()
                     val paidVal = initialPaidText.trim().toDoubleOrNull() ?: 0.0
+                    val extraAdvVal = extraAdvanceText.trim().toDoubleOrNull() ?: 0.0
 
                     var valid = true
                     if (parsedSerial == null || parsedSerial <= 0) {
@@ -501,6 +693,8 @@ fun CustomerFormSheet(
                             trimmedWork,
                             billVal,
                             paidVal.coerceAtLeast(0.0),
+                            extraAdvVal.coerceAtLeast(0.0),
+                            availableAdvance > 0.005,
                             isMixingComplete,
                             notes.trim()
                         )

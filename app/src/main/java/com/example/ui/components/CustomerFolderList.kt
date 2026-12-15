@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddCard
 import androidx.compose.material.icons.rounded.Call
@@ -29,7 +30,9 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -71,8 +74,10 @@ fun CustomerFolderCard(
     isExpanded: Boolean,
     onToggleExpand: () -> Unit,
     onAddNewWorkForCustomer: () -> Unit,
+    onAddAdvanceForCustomer: () -> Unit,
     onEntryDetailClick: (CustomerWithPayments) -> Unit,
     onToggleMixingClick: (CustomerEntity) -> Unit,
+    onDeliveryClick: (CustomerEntity) -> Unit,
     onJamaClick: (CustomerWithPayments) -> Unit,
     onHisabCopyClick: (CustomerWithPayments) -> Unit,
     onDeleteEntryConfirm: (CustomerEntity) -> Unit,
@@ -112,6 +117,7 @@ fun CustomerFolderCard(
     val folderStatusColor = if (folder.isAllPaid) semantic.paidGreen else semantic.dueRed
     val mixingBadgeColor = if (folder.isAllMixingComplete) semantic.whatsappTeal else semantic.partialAmber
     val mixingBadgeBg = if (folder.isAllMixingComplete) semantic.whatsappTealContainer else semantic.partialAmberContainer
+    val hasAdvanceWallet = folder.availableAdvance > 0.005
 
     Surface(
         modifier = modifier
@@ -217,10 +223,10 @@ fun CustomerFolderCard(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Orders count & Mixing Complete count badges
+                // Orders count, Mixing Complete count, and Delivered (De Diya) count badges
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(
@@ -228,11 +234,11 @@ fun CustomerFolderCard(
                         color = MaterialTheme.colorScheme.primaryContainer
                     ) {
                         Text(
-                            text = "${folder.totalOrders} Kaam / Orders",
+                            text = "${folder.totalOrders} Kaam",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                         )
                     }
 
@@ -241,7 +247,7 @@ fun CustomerFolderCard(
                         color = mixingBadgeBg
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
@@ -249,13 +255,83 @@ fun CustomerFolderCard(
                                 imageVector = Icons.Rounded.TaskAlt,
                                 contentDescription = null,
                                 tint = mixingBadgeColor,
-                                modifier = Modifier.size(14.dp)
+                                modifier = Modifier.size(13.dp)
                             )
                             Text(
-                                text = "${folder.mixingCompleteCount}/${folder.totalOrders} Mixing Complete",
+                                text = "${folder.mixingCompleteCount}/${folder.totalOrders} Mixing",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = mixingBadgeColor,
                                 fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    val deliveryBadgeColor = if (folder.isAllDelivered) semantic.paidGreen else semantic.billIndigo
+                    val deliveryBadgeBg = if (folder.isAllDelivered) semantic.paidGreenContainer else semantic.billIndigoContainer
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = deliveryBadgeBg
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Usb,
+                                contentDescription = null,
+                                tint = deliveryBadgeColor,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = "${folder.deliveredCount}/${folder.totalOrders} De Diya",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = deliveryBadgeColor,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
+                // Customer Advance Wallet Badge Strip (prominently shown when wallet has balance)
+                if (hasAdvanceWallet) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = semantic.customerGoldContainer,
+                        border = BorderStroke(1.dp, semantic.customerGold.copy(alpha = 0.4f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("folder_advance_wallet_${folder.folderKey}")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AccountBalanceWallet,
+                                    contentDescription = null,
+                                    tint = semantic.customerGold,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Text(
+                                    text = stringResource(id = R.string.label_bacha_advance_wallet),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = semantic.customerGold,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Text(
+                                text = KhataFormatters.formatInr(folder.availableAdvance),
+                                style = AmountTextStyle.copy(fontSize = 15.sp),
+                                color = semantic.customerGold
                             )
                         }
                     }
@@ -307,31 +383,64 @@ fun CustomerFolderCard(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Quick "+ Naya Kaam Is Grahak Ke Liye" Button
-                FilledTonalButton(
-                    onClick = onAddNewWorkForCustomer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("add_work_for_folder_${folder.folderKey}"),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
+                // Quick Folder Actions: "+ Naya Kaam" + "Advance Jodein"
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(id = R.string.action_add_for_customer).removePrefix("+ "),
-                        style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    FilledTonalButton(
+                        onClick = onAddNewWorkForCustomer,
+                        modifier = Modifier
+                            .weight(1.25f)
+                            .height(48.dp)
+                            .testTag("add_work_for_folder_${folder.folderKey}"),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Naya Kaam",
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = onAddAdvanceForCustomer,
+                        modifier = Modifier
+                            .weight(1.1f)
+                            .height(48.dp)
+                            .testTag("folder_advance_jodein_${folder.folderKey}"),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, semantic.customerGold.copy(alpha = 0.55f)),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = semantic.customerGold
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Savings,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = stringResource(id = R.string.action_advance_jodein),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
 
@@ -350,23 +459,40 @@ fun CustomerFolderCard(
                 ) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                    Text(
-                        text = "Sabhi Entries (${folder.totalOrders})",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    )
-
-                    folder.entries.forEach { entry ->
-                        FolderEntryItemCard(
-                            record = entry,
-                            onDetailClick = { onEntryDetailClick(entry) },
-                            onToggleMixingClick = { onToggleMixingClick(entry.customer) },
-                            onJamaClick = { onJamaClick(entry) },
-                            onHisabCopyClick = { onHisabCopyClick(entry) },
-                            onDeleteClick = { entryToDelete = entry.customer }
+                    if (folder.entries.isEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Abhi koi kaam entry nahi hai. 'Naya Kaam' jodein — ${KhataFormatters.formatInr(folder.availableAdvance)} advance apne aap bill se adjust ho jayega!",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(14.dp)
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = "Sabhi Entries (${folder.totalOrders})",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 4.dp)
                         )
+
+                        folder.entries.forEach { entry ->
+                            FolderEntryItemCard(
+                                record = entry,
+                                onDetailClick = { onEntryDetailClick(entry) },
+                                onToggleMixingClick = { onToggleMixingClick(entry.customer) },
+                                onDeliveryClick = { onDeliveryClick(entry.customer) },
+                                onJamaClick = { onJamaClick(entry) },
+                                onHisabCopyClick = { onHisabCopyClick(entry) },
+                                onDeleteClick = { entryToDelete = entry.customer }
+                            )
+                        }
                     }
                 }
             }
@@ -379,6 +505,7 @@ private fun FolderEntryItemCard(
     record: CustomerWithPayments,
     onDetailClick: () -> Unit,
     onToggleMixingClick: () -> Unit,
+    onDeliveryClick: () -> Unit,
     onJamaClick: () -> Unit,
     onHisabCopyClick: () -> Unit,
     onDeleteClick: () -> Unit
@@ -445,6 +572,13 @@ private fun FolderEntryItemCard(
                     testTag = "folder_entry_mixing_${customer.id}"
                 )
             }
+
+            // Delivery ("De Diya") status / handover button inside folder entry
+            DeliveryStatusBadge(
+                customer = customer,
+                onClick = onDeliveryClick,
+                testTag = "folder_entry_de_diya_${customer.id}"
+            )
 
             // Compact Financial Row
             Row(

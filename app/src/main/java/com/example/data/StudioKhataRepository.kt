@@ -1,5 +1,6 @@
 package com.example.data
 
+import com.example.util.KhataFormatters
 import kotlinx.coroutines.flow.Flow
 
 class StudioKhataRepository(
@@ -7,6 +8,9 @@ class StudioKhataRepository(
 ) {
     val customersWithPayments: Flow<List<CustomerWithPayments>> =
         dao.observeAllCustomersWithPayments()
+
+    val advanceTransactions: Flow<List<AdvanceTransactionEntity>> =
+        dao.observeAllAdvanceTransactions()
 
     suspend fun addCustomer(
         serialNo: Int,
@@ -16,15 +20,19 @@ class StudioKhataRepository(
         workType: String,
         totalBill: Double,
         initialPaid: Double,
+        extraAdvanceDeposit: Double,
+        useAvailableAdvance: Boolean,
         isMixingComplete: Boolean,
         notes: String
-    ): Long {
+    ): AdvanceAdjustedSaveResult {
         val now = System.currentTimeMillis()
         val safeSerial = if (serialNo > 0) serialNo else ((dao.getMaxSerialNo() ?: 0) + 1)
-        return dao.insertCustomerWithInitialPayment(
+        val cleanName = name.trim()
+        val customerKey = KhataFormatters.normalizeCustomerKey(cleanName)
+        return dao.insertCustomerWithPaymentsAndAdvance(
             customer = CustomerEntity(
                 serialNo = safeSerial,
-                name = name.trim(),
+                name = cleanName,
                 address = address.trim(),
                 mobile = mobile.trim(),
                 workType = workType.trim(),
@@ -33,9 +41,11 @@ class StudioKhataRepository(
                 notes = notes.trim(),
                 createdAt = now
             ),
+            customerKey = customerKey,
             initialPaymentAmount = initialPaid.coerceAtLeast(0.0),
-            initialPaymentNote = "Aaj Jama (Booking)",
-            paymentDateMillis = now
+            extraAdvanceDeposit = extraAdvanceDeposit.coerceAtLeast(0.0),
+            useAvailableAdvance = useAvailableAdvance,
+            transactionDateMillis = now
         )
     }
 
@@ -68,6 +78,20 @@ class StudioKhataRepository(
         dao.updateMixingStatus(customerId, isComplete)
     }
 
+    suspend fun updateDeliveryStatus(
+        customerId: Long,
+        isDelivered: Boolean,
+        deliveredAtMillis: Long?,
+        deliveryMedium: String
+    ) {
+        dao.updateDeliveryStatus(
+            customerId = customerId,
+            isDelivered = isDelivered,
+            deliveredAtMillis = if (isDelivered) (deliveredAtMillis ?: System.currentTimeMillis()) else null,
+            deliveryMedium = if (isDelivered) deliveryMedium.trim() else ""
+        )
+    }
+
     suspend fun deleteCustomer(customerId: Long) {
         dao.deleteCustomerById(customerId)
     }
@@ -93,9 +117,35 @@ class StudioKhataRepository(
         dao.deletePaymentById(paymentId)
     }
 
+    suspend fun depositAdvance(
+        customerName: String,
+        amount: Double,
+        note: String,
+        dateMillis: Long
+    ): Long {
+        val cleanName = customerName.trim()
+        val key = KhataFormatters.normalizeCustomerKey(cleanName)
+        return dao.insertAdvanceTransaction(
+            AdvanceTransactionEntity(
+                customerKey = key,
+                customerDisplayName = cleanName,
+                amount = amount.coerceAtLeast(0.0),
+                type = AdvanceTxType.DEPOSIT,
+                note = note.trim().ifEmpty { "Advance Jama" },
+                transactionDateMillis = dateMillis,
+                createdAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun deleteAdvanceTransaction(txId: Long) {
+        dao.deleteAdvanceTransactionById(txId)
+    }
+
     suspend fun exportBackupJson(): String {
-        val all = dao.getAllCustomersWithPaymentsOnce()
-        return KhataBackupSerializer.exportToJson(all)
+        val allCustomers = dao.getAllCustomersWithPaymentsOnce()
+        val allAdvances = dao.getAllAdvanceTransactionsOnce()
+        return KhataBackupSerializer.exportToJson(allCustomers, allAdvances)
     }
 
     suspend fun importBackupJson(
@@ -105,6 +155,7 @@ class StudioKhataRepository(
         return KhataBackupSerializer.parseBackupJson(rawJson).mapCatching { payload ->
             dao.restoreBackupRecords(
                 records = payload.customers,
+                advanceRecords = payload.advanceTransactions,
                 replaceExisting = replaceExisting
             )
         }

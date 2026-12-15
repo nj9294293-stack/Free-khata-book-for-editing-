@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.PendingActions
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -54,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.CustomerEntity
 import com.example.data.CustomerWithPayments
 import com.example.ui.theme.AmountTextStyle
 import com.example.ui.theme.LocalKhataSemanticColors
@@ -127,10 +129,66 @@ fun SerialNumberTag(
 }
 
 @Composable
+fun DeliveryStatusBadge(
+    customer: CustomerEntity,
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier
+) {
+    val semantic = LocalKhataSemanticColors.current
+    val isDelivered = customer.isDelivered
+    val fgColor = if (isDelivered) semantic.paidGreen else semantic.billIndigo
+    val bgColor = if (isDelivered) semantic.paidGreenContainer else semantic.billIndigoContainer
+
+    val label = if (isDelivered) {
+        val extras = buildList {
+            if (customer.deliveryMedium.isNotBlank()) add(customer.deliveryMedium)
+            customer.deliveredAtMillis?.takeIf { it > 0L }?.let { add(KhataFormatters.formatShortDate(it)) }
+        }
+        if (extras.isEmpty()) "✓ De Diya" else "✓ De Diya • ${extras.joinToString(" ")}"
+    } else {
+        stringResource(id = R.string.action_de_diya)
+    }
+
+    Surface(
+        modifier = modifier
+            .height(36.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+        shape = RoundedCornerShape(10.dp),
+        color = bgColor,
+        border = BorderStroke(1.dp, fgColor.copy(alpha = 0.45f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = if (isDelivered) Icons.Rounded.CheckCircle else Icons.Rounded.Usb,
+                contentDescription = null,
+                tint = fgColor,
+                modifier = Modifier.size(15.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = fgColor,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
 fun CustomerLedgerCard(
     record: CustomerWithPayments,
     onCardClick: () -> Unit,
     onToggleMixingClick: () -> Unit,
+    onDeliveryClick: () -> Unit,
     onJamaKareinClick: () -> Unit,
     onCopyWhatsAppClick: () -> Unit,
     onShareWhatsAppClick: () -> Unit,
@@ -293,6 +351,28 @@ fun CustomerLedgerCard(
                     isComplete = customer.isMixingComplete,
                     onClick = onToggleMixingClick,
                     testTag = "mixing_badge_${customer.id}"
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Delivery ("De Diya") status badge / action button
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                DeliveryStatusBadge(
+                    customer = customer,
+                    onClick = onDeliveryClick,
+                    testTag = "de_diya_button_${customer.id}"
+                )
+                Text(
+                    text = if (customer.isDelivered) "Tap to edit/undo" else "Pendrive / Hard Disk handover",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
@@ -501,6 +581,7 @@ fun CustomerLedgerTableRow(
     record: CustomerWithPayments,
     onRowClick: () -> Unit,
     onToggleMixingClick: () -> Unit,
+    onDeliveryClick: () -> Unit,
     onJamaKareinClick: () -> Unit,
     onCopyWhatsAppClick: () -> Unit,
     onShareWhatsAppClick: () -> Unit,
@@ -561,11 +642,18 @@ fun CustomerLedgerTableRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                MixingStatusBadge(
-                    isComplete = customer.isMixingComplete,
-                    onClick = onToggleMixingClick,
-                    testTag = "mixing_table_badge_${customer.id}"
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MixingStatusBadge(
+                        isComplete = customer.isMixingComplete,
+                        onClick = onToggleMixingClick,
+                        testTag = "mixing_table_badge_${customer.id}"
+                    )
+                    DeliveryStatusBadge(
+                        customer = customer,
+                        onClick = onDeliveryClick,
+                        testTag = "de_diya_table_button_${customer.id}"
+                    )
+                }
             }
 
             Text(

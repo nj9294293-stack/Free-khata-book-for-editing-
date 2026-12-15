@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.CustomerWithPayments
+import com.example.ui.components.AddAdvanceWalletModal
 import com.example.ui.components.AddPaymentModal
 import com.example.ui.components.BackupRestoreSheet
 import com.example.ui.components.CustomerDetailSheet
@@ -55,6 +56,7 @@ import com.example.ui.components.CustomerFormSheet
 import com.example.ui.components.CustomerLedgerCard
 import com.example.ui.components.CustomerLedgerTableHeader
 import com.example.ui.components.CustomerLedgerTableRow
+import com.example.ui.components.DeliveryHandoverModal
 import com.example.ui.components.EmptyKhataIllustrationCard
 import com.example.ui.components.EmptySearchResultsCard
 import com.example.ui.components.LedgerSearchAndFilterBar
@@ -191,6 +193,12 @@ fun StudioKhataScreen(
         ) {
             val useTableLayout = maxWidth >= 720.dp
             val isSearching = uiState.searchQuery.isNotBlank()
+            val hasNoDataAtAll = uiState.allCustomers.isEmpty() && uiState.customerWallets.isEmpty()
+            val hasNoMatchingViewItems = if (uiState.viewMode == LedgerViewMode.CUSTOMER_FOLDERS) {
+                uiState.filteredFolders.isEmpty()
+            } else {
+                uiState.filteredCustomers.isEmpty()
+            }
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -210,6 +218,7 @@ fun StudioKhataScreen(
                     ) {
                         SummaryKpiSection(
                             summary = uiState.summary,
+                            onAddAdvanceClick = { viewModel.openAdvanceModal() },
                             modifier = Modifier
                                 .widthIn(max = 1080.dp)
                                 .padding(horizontal = 16.dp)
@@ -253,7 +262,7 @@ fun StudioKhataScreen(
                         }
                     }
 
-                    uiState.allCustomers.isEmpty() -> {
+                    hasNoDataAtAll -> {
                         item(key = "empty_khata_state") {
                             Box(
                                 modifier = Modifier.fillMaxWidth(),
@@ -269,7 +278,7 @@ fun StudioKhataScreen(
                         }
                     }
 
-                    uiState.filteredCustomers.isEmpty() -> {
+                    hasNoMatchingViewItems -> {
                         item(key = "empty_search_state") {
                             Box(
                                 modifier = Modifier.fillMaxWidth(),
@@ -312,8 +321,12 @@ fun StudioKhataScreen(
                                             )
                                         )
                                     },
+                                    onAddAdvanceForCustomer = {
+                                        viewModel.openAdvanceModal(prefillCustomerName = folder.displayName)
+                                    },
                                     onEntryDetailClick = { entry -> viewModel.openCustomerDetail(entry.customer.id) },
                                     onToggleMixingClick = { customer -> viewModel.toggleMixingStatus(customer) },
+                                    onDeliveryClick = { customer -> viewModel.openDeliveryModal(customer.id) },
                                     onJamaClick = { entry -> viewModel.openPaymentModal(entry.customer.id) },
                                     onHisabCopyClick = { entry -> copyWhatsAppReminder(entry) },
                                     onDeleteEntryConfirm = { customer -> viewModel.deleteCustomer(customer) },
@@ -357,6 +370,7 @@ fun StudioKhataScreen(
                                         record = record,
                                         onRowClick = { viewModel.openCustomerDetail(record.customer.id) },
                                         onToggleMixingClick = { viewModel.toggleMixingStatus(record.customer) },
+                                        onDeliveryClick = { viewModel.openDeliveryModal(record.customer.id) },
                                         onJamaKareinClick = { viewModel.openPaymentModal(record.customer.id) },
                                         onCopyWhatsAppClick = { copyWhatsAppReminder(record) },
                                         onShareWhatsAppClick = { shareWhatsAppReminder(record) }
@@ -379,6 +393,7 @@ fun StudioKhataScreen(
                                     record = record,
                                     onCardClick = { viewModel.openCustomerDetail(record.customer.id) },
                                     onToggleMixingClick = { viewModel.toggleMixingStatus(record.customer) },
+                                    onDeliveryClick = { viewModel.openDeliveryModal(record.customer.id) },
                                     onJamaKareinClick = { viewModel.openPaymentModal(record.customer.id) },
                                     onCopyWhatsAppClick = { copyWhatsAppReminder(record) },
                                     onShareWhatsAppClick = { shareWhatsAppReminder(record) },
@@ -399,14 +414,15 @@ fun StudioKhataScreen(
         }
     }
 
-    // Add / Edit Customer Form Bottom Sheet
+    // Add / Edit Customer Form Bottom Sheet (with live Advance Wallet lookup & auto-deduction)
     if (uiState.isCustomerFormOpen) {
         CustomerFormSheet(
             editingCustomer = uiState.editingCustomer,
             prefill = uiState.formPrefill,
             nextSuggestedSerialNo = uiState.nextSuggestedSerialNo,
+            customerWallets = uiState.customerWallets,
             onDismiss = { viewModel.closeCustomerForm() },
-            onSave = { serialNo, name, address, mobile, workType, totalBill, initialPaid, isMixingComplete, notes ->
+            onSave = { serialNo, name, address, mobile, workType, totalBill, initialPaid, extraAdvanceDeposit, useAvailableAdvance, isMixingComplete, notes ->
                 viewModel.saveCustomer(
                     serialNo = serialNo,
                     name = name,
@@ -415,10 +431,30 @@ fun StudioKhataScreen(
                     workType = workType,
                     totalBill = totalBill,
                     initialPaid = initialPaid,
+                    extraAdvanceDeposit = extraAdvanceDeposit,
+                    useAvailableAdvance = useAvailableAdvance,
                     isMixingComplete = isMixingComplete,
                     notes = notes
                 )
             }
+        )
+    }
+
+    // Dedicated "Advance Jodein" Customer Advance Wallet Modal
+    if (uiState.isAdvanceModalOpen) {
+        AddAdvanceWalletModal(
+            initialCustomerName = uiState.advanceModalCustomerName,
+            customerWallets = uiState.customerWallets,
+            onDismiss = { viewModel.closeAdvanceModal() },
+            onConfirmDeposit = { customerName, amount, note, dateMillis ->
+                viewModel.recordAdvanceDeposit(
+                    customerName = customerName,
+                    amount = amount,
+                    note = note,
+                    dateMillis = dateMillis
+                )
+            },
+            onDeleteAdvanceTx = { txId -> viewModel.deleteAdvanceTransaction(txId) }
         )
     }
 
@@ -441,10 +477,18 @@ fun StudioKhataScreen(
 
     // Customer Detail & Payment History Sheet
     uiState.detailCustomer?.let { record ->
+        val walletKey = KhataFormatters.normalizeCustomerKey(record.customer.name)
+        val availableAdvance = uiState.customerWallets[walletKey]?.availableAdvance ?: 0.0
         CustomerDetailSheet(
             record = record,
+            customerAvailableAdvance = availableAdvance,
             onDismiss = { viewModel.closeCustomerDetail() },
             onToggleMixingClick = { viewModel.toggleMixingStatus(record.customer) },
+            onDeliveryClick = { viewModel.openDeliveryModal(record.customer.id) },
+            onAddAdvanceClick = {
+                viewModel.closeCustomerDetail()
+                viewModel.openAdvanceModal(prefillCustomerName = record.customer.name)
+            },
             onAddPaymentClick = { viewModel.openPaymentModal(record.customer.id) },
             onEditCustomerClick = { viewModel.openEditCustomerForm(record.customer) },
             onDeleteCustomerConfirm = { viewModel.deleteCustomer(record.customer) },
@@ -452,6 +496,30 @@ fun StudioKhataScreen(
             onCopyWhatsAppClick = { copyWhatsAppReminder(record) },
             onShareWhatsAppClick = { shareWhatsAppReminder(record) },
             onCallClick = { dialCustomer(record.customer.mobile) }
+        )
+    }
+
+    // Work Handover / Delivery ("De Diya") Modal
+    uiState.deliveryModalCustomer?.let { record ->
+        DeliveryHandoverModal(
+            customer = record.customer,
+            onDismiss = { viewModel.closeDeliveryModal() },
+            onMarkDelivered = { dateMillis, medium ->
+                viewModel.saveDeliveryStatus(
+                    customer = record.customer,
+                    isDelivered = true,
+                    deliveredAtMillis = dateMillis,
+                    deliveryMedium = medium
+                )
+            },
+            onMarkUndelivered = {
+                viewModel.saveDeliveryStatus(
+                    customer = record.customer,
+                    isDelivered = false,
+                    deliveredAtMillis = null,
+                    deliveryMedium = ""
+                )
+            }
         )
     }
 
@@ -463,6 +531,7 @@ fun StudioKhataScreen(
         BackupRestoreSheet(
             totalCustomers = uiState.summary.totalEntries,
             totalPayments = totalPaymentsCount,
+            totalAdvanceEntries = uiState.allAdvanceTransactions.size,
             pendingImportRecordCount = uiState.pendingImportRecordCount,
             hasPendingImport = uiState.pendingImportJson != null,
             onDismiss = { viewModel.closeBackupSheet() },

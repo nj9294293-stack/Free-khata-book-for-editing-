@@ -6,10 +6,11 @@ import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 
 @JsonClass(generateAdapter = true)
 data class KhataBackupPayload(
-    val version: Int = 2,
+    val version: Int = 4,
     val appName: String = "Studio Khata Book",
     val exportedAtMillis: Long = System.currentTimeMillis(),
-    val customers: List<BackupCustomerRecord> = emptyList()
+    val customers: List<BackupCustomerRecord> = emptyList(),
+    val advanceTransactions: List<BackupAdvanceRecord> = emptyList()
 )
 
 @JsonClass(generateAdapter = true)
@@ -21,6 +22,9 @@ data class BackupCustomerRecord(
     val workType: String = "",
     val totalBill: Double = 0.0,
     val isMixingComplete: Boolean = false,
+    val isDelivered: Boolean = false,
+    val deliveredAtMillis: Long? = null,
+    val deliveryMedium: String = "",
     val notes: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val payments: List<BackupPaymentRecord> = emptyList()
@@ -34,6 +38,18 @@ data class BackupPaymentRecord(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+@JsonClass(generateAdapter = true)
+data class BackupAdvanceRecord(
+    val customerKey: String = "",
+    val customerDisplayName: String,
+    val amount: Double,
+    val type: String = AdvanceTxType.DEPOSIT,
+    val note: String = "",
+    val linkedSerialNo: Int? = null,
+    val transactionDateMillis: Long = System.currentTimeMillis(),
+    val createdAt: Long = System.currentTimeMillis()
+)
+
 object KhataBackupSerializer {
     private val moshi: Moshi = Moshi.Builder()
         .addLast(KotlinJsonAdapterFactory())
@@ -41,9 +57,12 @@ object KhataBackupSerializer {
 
     private val adapter = moshi.adapter(KhataBackupPayload::class.java).indent("  ")
 
-    fun exportToJson(records: List<CustomerWithPayments>): String {
+    fun exportToJson(
+        records: List<CustomerWithPayments>,
+        advanceTransactions: List<AdvanceTransactionEntity>
+    ): String {
         val payload = KhataBackupPayload(
-            version = 2,
+            version = 4,
             appName = "Studio Khata Book",
             exportedAtMillis = System.currentTimeMillis(),
             customers = records.map { entry ->
@@ -55,6 +74,9 @@ object KhataBackupSerializer {
                     workType = entry.customer.workType,
                     totalBill = entry.customer.totalBill,
                     isMixingComplete = entry.customer.isMixingComplete,
+                    isDelivered = entry.customer.isDelivered,
+                    deliveredAtMillis = entry.customer.deliveredAtMillis,
+                    deliveryMedium = entry.customer.deliveryMedium,
                     notes = entry.customer.notes,
                     createdAt = entry.customer.createdAt,
                     payments = entry.sortedPayments.map { p ->
@@ -65,6 +87,18 @@ object KhataBackupSerializer {
                             createdAt = p.createdAt
                         )
                     }
+                )
+            },
+            advanceTransactions = advanceTransactions.map { tx ->
+                BackupAdvanceRecord(
+                    customerKey = tx.customerKey,
+                    customerDisplayName = tx.customerDisplayName,
+                    amount = tx.amount,
+                    type = tx.type,
+                    note = tx.note,
+                    linkedSerialNo = tx.linkedSerialNo,
+                    transactionDateMillis = tx.transactionDateMillis,
+                    createdAt = tx.createdAt
                 )
             }
         )
@@ -77,7 +111,9 @@ object KhataBackupSerializer {
             require(trimmed.isNotEmpty()) { "Backup file khali hai." }
             val parsed = adapter.fromJson(trimmed)
                 ?: throw IllegalArgumentException("Backup JSON format sahi nahi hai.")
-            require(parsed.customers.isNotEmpty()) { "Is backup file mein koi grahak record nahi mila." }
+            require(parsed.customers.isNotEmpty() || parsed.advanceTransactions.isNotEmpty()) {
+                "Is backup file mein koi grahak ya advance record nahi mila."
+            }
             parsed
         }
     }

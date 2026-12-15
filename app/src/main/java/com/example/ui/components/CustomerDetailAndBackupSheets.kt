@@ -66,8 +66,11 @@ import com.example.util.KhataFormatters
 @Composable
 fun CustomerDetailSheet(
     record: CustomerWithPayments,
+    customerAvailableAdvance: Double,
     onDismiss: () -> Unit,
     onToggleMixingClick: () -> Unit,
+    onDeliveryClick: () -> Unit,
+    onAddAdvanceClick: () -> Unit,
     onAddPaymentClick: () -> Unit,
     onEditCustomerClick: () -> Unit,
     onDeleteCustomerConfirm: () -> Unit,
@@ -199,11 +202,18 @@ fun CustomerDetailSheet(
                         )
                     }
                     Spacer(modifier = Modifier.height(8.dp))
-                    MixingStatusBadge(
-                        isComplete = customer.isMixingComplete,
-                        onClick = onToggleMixingClick,
-                        testTag = "detail_mixing_badge_${customer.id}"
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MixingStatusBadge(
+                            isComplete = customer.isMixingComplete,
+                            onClick = onToggleMixingClick,
+                            testTag = "detail_mixing_badge_${customer.id}"
+                        )
+                        DeliveryStatusBadge(
+                            customer = customer,
+                            onClick = onDeliveryClick,
+                            testTag = "detail_de_diya_badge_${customer.id}"
+                        )
+                    }
                 }
 
                 Row {
@@ -262,6 +272,43 @@ fun CustomerDetailSheet(
                         value = if (record.isPaid) "₹0 Clear" else KhataFormatters.formatInr(record.remainingDue),
                         color = dueColor
                     )
+                }
+            }
+
+            // Customer Advance Wallet Strip inside Detail Sheet
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = semantic.customerGoldContainer,
+                border = BorderStroke(1.dp, semantic.customerGold.copy(alpha = 0.4f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "Bacha Advance (Wallet)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = semantic.customerGold,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = KhataFormatters.formatInr(customerAvailableAdvance),
+                            style = AmountTextStyle,
+                            color = semantic.customerGold
+                        )
+                    }
+                    TextButton(onClick = onAddAdvanceClick) {
+                        Text(
+                            text = "+ Advance Jodein",
+                            color = semantic.customerGold,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
 
@@ -435,6 +482,7 @@ private fun DetailAmountItem(
 fun BackupRestoreSheet(
     totalCustomers: Int,
     totalPayments: Int,
+    totalAdvanceEntries: Int,
     pendingImportRecordCount: Int,
     hasPendingImport: Boolean,
     onDismiss: () -> Unit,
@@ -502,7 +550,7 @@ fun BackupRestoreSheet(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Abhi save hain: $totalCustomers Grahak • $totalPayments Payment Entries",
+                        text = "Abhi save hain: $totalCustomers Entries • $totalPayments Jama • $totalAdvanceEntries Advance Wallet",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

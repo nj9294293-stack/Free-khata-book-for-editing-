@@ -13,6 +13,10 @@
     <string name="filter_pending">Sirf Baki</string>
     <string name="filter_paid">Clear / Jama</string>
     <string name="filter_mixing_complete">Mixing Complete</string>
+    <string name="filter_delivered">De Diya</string>
+    <string name="filter_not_delivered">Baki Deni Hai</string>
+    <string name="action_de_diya">De Diya</string>
+    <string name="action_de_diya_done">✓ De Diya</string>
     <string name="action_add_customer">Naya Entry</string>
     <string name="action_jama_karein">Jama Karein</string>
     <string name="action_jama_short">Jama</string>
@@ -33,6 +37,10 @@
     <string name="label_baki_raqam">Baki Raqam (₹)</string>
     <string name="label_mixing_complete">Mixing Complete</string>
     <string name="label_mixing_pending">Mixing Pending</string>
+    <string name="kpi_kul_advance">Kul Bacha Advance</string>
+    <string name="action_advance_jodein">Advance Jodein</string>
+    <string name="label_extra_advance">Extra Advance (Wallet Mein ₹)</string>
+    <string name="label_bacha_advance_wallet">Bacha Advance (Wallet)</string>
     <string name="label_notes">Note / Event Details (Optional)</string>
     <string name="label_payment_amount">Jama Raqam (₹)</string>
     <string name="label_payment_date">Tarikh (Date)</string>

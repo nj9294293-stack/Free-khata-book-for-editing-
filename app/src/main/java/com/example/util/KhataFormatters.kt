@@ -28,6 +28,14 @@ object KhataFormatters {
         "Part Payment"
     )
 
+    val DELIVERY_MEDIUM_PRESETS = listOf(
+        "Pendrive",
+        "Hard Disk",
+        "Customer Drive",
+        "Google Drive / Link",
+        "Album / Print"
+    )
+
     /**
      * Formats amount using authentic Indian numbering system (e.g. ₹1,25,000 or ₹1,250.50).
      */
@@ -62,6 +70,11 @@ object KhataFormatters {
         return sdf.format(Date(millis))
     }
 
+    fun formatShortDate(millis: Long): String {
+        val sdf = SimpleDateFormat("dd MMM", Locale.ENGLISH)
+        return sdf.format(Date(millis))
+    }
+
     fun formatFileTimestamp(millis: Long = System.currentTimeMillis()): String {
         val sdf = SimpleDateFormat("yyyyMMdd_HHmm", Locale.ENGLISH)
         return sdf.format(Date(millis))
@@ -73,12 +86,26 @@ object KhataFormatters {
             .lowercase(Locale.ROOT)
     }
 
+    fun buildDeliverySummaryText(
+        isDelivered: Boolean,
+        deliveryMedium: String,
+        deliveredAtMillis: Long?
+    ): String {
+        if (!isDelivered) return "Nahi (Baki Deni Hai)"
+        val details = buildList {
+            if (deliveryMedium.isNotBlank()) add(deliveryMedium.trim())
+            if (deliveredAtMillis != null && deliveredAtMillis > 0L) add(formatDate(deliveredAtMillis))
+        }
+        return if (details.isEmpty()) "Haan" else "Haan (${details.joinToString(" • ")})"
+    }
+
     fun buildWhatsAppReminderMessage(record: CustomerWithPayments): String {
         val c = record.customer
         val bill = formatInr(c.totalBill)
         val paid = formatInr(record.totalPaid)
         val due = formatInr(record.remainingDue)
         val mixingText = if (c.isMixingComplete) "Complete" else "Pending"
+        val deliveryText = buildDeliverySummaryText(c.isDelivered, c.deliveryMedium, c.deliveredAtMillis)
         val lastPayment = record.sortedPayments.firstOrNull()
         val lastPaymentLine = if (lastPayment != null) {
             "\nAakhiri Jama: ${formatInr(lastPayment.amount)} (${formatDate(lastPayment.paymentDateMillis)})"
@@ -92,10 +119,12 @@ object KhataFormatters {
                 append("Namaste ${c.name} ji,\n\n")
                 append("*Studio Khata Book - Payment Summary*\n")
                 append("S. No.: #${c.serialNo}\n")
-                append("Kaam: ${c.workType}\n")
-                append("Mixing Status: $mixingText")
+                append("Naam: ${c.name}")
                 append(addressLine)
-                append("\nKul Bill: $bill\n")
+                append("\nKaam: ${c.workType}\n")
+                append("Mixing Status: $mixingText\n")
+                append("De Diya: $deliveryText\n")
+                append("Kul Bill: $bill\n")
                 append("Kul Jama: $paid\n")
                 append("Baki Raqam: ₹0 (Clear / Jama)")
                 append(lastPaymentLine)
@@ -106,10 +135,12 @@ object KhataFormatters {
                 append("Namaste ${c.name} ji,\n\n")
                 append("*Studio Khata Book - Hisab / Payment Reminder*\n")
                 append("S. No.: #${c.serialNo}\n")
-                append("Kaam: ${c.workType}\n")
-                append("Mixing Status: $mixingText")
+                append("Naam: ${c.name}")
                 append(addressLine)
-                append("\nKul Bill: $bill\n")
+                append("\nKaam: ${c.workType}\n")
+                append("Mixing Status: $mixingText\n")
+                append("De Diya: $deliveryText\n")
+                append("Kul Bill: $bill\n")
                 append("Ab Tak Jama: $paid\n")
                 append("*Baki Raqam: $due*")
                 append(lastPaymentLine)

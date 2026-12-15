@@ -20,8 +20,10 @@ import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FolderSpecial
+import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -239,6 +241,44 @@ fun LedgerSearchAndFilterBar(
                     selectedContainerColor = semantic.whatsappTealContainer,
                     selectedLabelColor = semantic.whatsappTeal,
                     selectedLeadingIconColor = semantic.whatsappTeal
+                )
+            )
+
+            FilterChip(
+                selected = activeFilter == LedgerFilter.DELIVERED,
+                onClick = { onFilterSelected(LedgerFilter.DELIVERED) },
+                modifier = Modifier.testTag("filter_delivered_chip"),
+                label = { Text("${stringResource(id = R.string.filter_delivered)} (${summary.deliveredCount})") },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Usb,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = semantic.paidGreenContainer,
+                    selectedLabelColor = semantic.paidGreen,
+                    selectedLeadingIconColor = semantic.paidGreen
+                )
+            )
+
+            FilterChip(
+                selected = activeFilter == LedgerFilter.NOT_DELIVERED,
+                onClick = { onFilterSelected(LedgerFilter.NOT_DELIVERED) },
+                modifier = Modifier.testTag("filter_not_delivered_chip"),
+                label = { Text("${stringResource(id = R.string.filter_not_delivered)} (${summary.notDeliveredCount})") },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Inventory2,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = semantic.partialAmberContainer,
+                    selectedLabelColor = semantic.partialAmber,
+                    selectedLeadingIconColor = semantic.partialAmber
                 )
             )
 

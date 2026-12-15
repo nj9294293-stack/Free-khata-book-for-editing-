@@ -17,6 +17,9 @@ data class CustomerEntity(
     val workType: String,
     val totalBill: Double,
     val isMixingComplete: Boolean = false,
+    val isDelivered: Boolean = false,
+    val deliveredAtMillis: Long? = null,
+    val deliveryMedium: String = "",
     val notes: String = "",
     val createdAt: Long = System.currentTimeMillis()
 )
@@ -39,6 +42,28 @@ data class PaymentEntity(
     val amount: Double,
     val note: String = "",
     val paymentDateMillis: Long = System.currentTimeMillis(),
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+object AdvanceTxType {
+    const val DEPOSIT = "DEPOSIT"
+    const val DEDUCTION = "DEDUCTION"
+}
+
+@Entity(
+    tableName = "advance_transactions",
+    indices = [Index(value = ["customerKey"])]
+)
+data class AdvanceTransactionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val customerKey: String,
+    val customerDisplayName: String,
+    val amount: Double,
+    val type: String = AdvanceTxType.DEPOSIT,
+    val note: String = "",
+    val linkedCustomerId: Long? = null,
+    val linkedSerialNo: Int? = null,
+    val transactionDateMillis: Long = System.currentTimeMillis(),
     val createdAt: Long = System.currentTimeMillis()
 )
 
