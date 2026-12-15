@@ -1,0 +1,431 @@
+package com.example.ui
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
+import com.example.data.CustomerWithPayments
+import com.example.ui.components.AddPaymentModal
+import com.example.ui.components.BackupRestoreSheet
+import com.example.ui.components.CustomerDetailSheet
+import com.example.ui.components.CustomerFormSheet
+import com.example.ui.components.CustomerLedgerCard
+import com.example.ui.components.CustomerLedgerTableHeader
+import com.example.ui.components.CustomerLedgerTableRow
+import com.example.ui.components.EmptyKhataIllustrationCard
+import com.example.ui.components.EmptySearchResultsCard
+import com.example.ui.components.LedgerSearchAndFilterBar
+import com.example.ui.components.StudioBannerHeader
+import com.example.ui.components.SummaryKpiSection
+import com.example.util.KhataFormatters
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+fun StudioKhataScreen(
+    viewModel: StudioKhataViewModel
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(Unit) {
+        viewModel.snackbarEvents.collect { message ->
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    // Zero-permission SAF Export JSON launcher
+    val exportJsonLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    val json = viewModel.buildExportBackupJson()
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use { stream ->
+                            stream.write(json.toByteArray(Charsets.UTF_8))
+                            stream.flush()
+                        } ?: error("File khol nahi paaye")
+                    }
+                }.fold(
+                    onSuccess = {
+                        viewModel.closeBackupSheet()
+                        viewModel.onBackupExportedSuccess()
+                    },
+                    onFailure = { err ->
+                        viewModel.onBackupExportFailed(err.message ?: "Error")
+                    }
+                )
+            }
+        }
+    }
+
+    // Zero-permission SAF Import JSON launcher
+    val importJsonLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
+                            it.readText()
+                        } ?: error("File padh nahi paaye")
+                    }
+                }.fold(
+                    onSuccess = { rawJson ->
+                        viewModel.stageImportJson(rawJson)
+                    },
+                    onFailure = { err ->
+                        viewModel.emitMessage("File open nahi ho saki: ${err.message ?: "Error"}")
+                    }
+                )
+            }
+        }
+    }
+
+    val copyWhatsAppReminder: (CustomerWithPayments) -> Unit = { record ->
+        val message = KhataFormatters.buildWhatsAppReminderMessage(record)
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Studio Khata Reminder", message))
+        viewModel.emitMessage("${record.customer.name} ka WhatsApp reminder copy ho gaya!")
+    }
+
+    val shareWhatsAppReminder: (CustomerWithPayments) -> Unit = { record ->
+        val message = KhataFormatters.buildWhatsAppReminderMessage(record)
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, message)
+        }
+        val chooser = Intent.createChooser(sendIntent, "Reminder Share Karein")
+        runCatching { context.startActivity(chooser) }
+            .onFailure { viewModel.emitMessage("Share app nahi mila — message copy kar lein.") }
+    }
+
+    val dialCustomer: (String) -> Unit = { phone ->
+        val cleaned = phone.trim()
+        if (cleaned.isNotEmpty()) {
+            val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$cleaned"))
+            runCatching { context.startActivity(dialIntent) }
+                .onFailure { viewModel.emitMessage("Dialer open nahi ho saka.") }
+        }
+    }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets.navigationBars,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = { viewModel.openAddCustomerForm() },
+                icon = {
+                    Icon(
+                        imageVector = Icons.Rounded.PersonAdd,
+                        contentDescription = null
+                    )
+                },
+                text = {
+                    Text(
+                        text = stringResource(id = R.string.action_add_customer),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.testTag("add_customer_fab")
+            )
+        }
+    ) { innerPadding ->
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = innerPadding.calculateBottomPadding())
+        ) {
+            val useTableLayout = maxWidth >= 720.dp
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 104.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                item(key = "header_banner") {
+                    StudioBannerHeader(
+                        onBackupClick = { viewModel.openBackupSheet() }
+                    )
+                }
+
+                item(key = "kpi_summary") {
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        SummaryKpiSection(
+                            summary = uiState.summary,
+                            modifier = Modifier
+                                .widthIn(max = 1080.dp)
+                                .padding(horizontal = 16.dp)
+                        )
+                    }
+                }
+
+                item(key = "search_filter_bar") {
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        LedgerSearchAndFilterBar(
+                            searchQuery = uiState.searchQuery,
+                            activeFilter = uiState.activeFilter,
+                            sortOption = uiState.sortOption,
+                            summary = uiState.summary,
+                            onSearchQueryChange = viewModel::onSearchQueryChange,
+                            onFilterSelected = viewModel::onFilterSelected,
+                            onSortSelected = viewModel::onSortSelected,
+                            modifier = Modifier
+                                .widthIn(max = 1080.dp)
+                                .padding(horizontal = 16.dp)
+                        )
+                    }
+                }
+
+                when {
+                    uiState.isLoading -> {
+                        item(key = "loading_state") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 48.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator()
+                            }
+                        }
+                    }
+
+                    uiState.allCustomers.isEmpty() -> {
+                        item(key = "empty_khata_state") {
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                EmptyKhataIllustrationCard(
+                                    onAddFirstCustomer = { viewModel.openAddCustomerForm() },
+                                    modifier = Modifier
+                                        .widthIn(max = 600.dp)
+                                        .padding(horizontal = 16.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    uiState.filteredCustomers.isEmpty() -> {
+                        item(key = "empty_search_state") {
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                EmptySearchResultsCard(
+                                    onResetFilters = {
+                                        viewModel.onSearchQueryChange("")
+                                        viewModel.onFilterSelected(LedgerFilter.ALL)
+                                    },
+                                    modifier = Modifier
+                                        .widthIn(max = 600.dp)
+                                        .padding(horizontal = 16.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    useTableLayout -> {
+                        item(key = "table_header") {
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CustomerLedgerTableHeader(
+                                    modifier = Modifier
+                                        .widthIn(max = 1080.dp)
+                                        .padding(horizontal = 16.dp)
+                                )
+                            }
+                        }
+
+                        items(
+                            items = uiState.filteredCustomers,
+                            key = { it.customer.id }
+                        ) { record ->
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Surface(
+                                    modifier = Modifier
+                                        .widthIn(max = 1080.dp)
+                                        .padding(horizontal = 16.dp)
+                                ) {
+                                    CustomerLedgerTableRow(
+                                        record = record,
+                                        onRowClick = { viewModel.openCustomerDetail(record.customer.id) },
+                                        onJamaKareinClick = { viewModel.openPaymentModal(record.customer.id) },
+                                        onCopyWhatsAppClick = { copyWhatsAppReminder(record) },
+                                        onShareWhatsAppClick = { shareWhatsAppReminder(record) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    else -> {
+                        items(
+                            items = uiState.filteredCustomers,
+                            key = { it.customer.id }
+                        ) { record ->
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CustomerLedgerCard(
+                                    record = record,
+                                    onCardClick = { viewModel.openCustomerDetail(record.customer.id) },
+                                    onJamaKareinClick = { viewModel.openPaymentModal(record.customer.id) },
+                                    onCopyWhatsAppClick = { copyWhatsAppReminder(record) },
+                                    onShareWhatsAppClick = { shareWhatsAppReminder(record) },
+                                    onCallClick = { dialCustomer(record.customer.mobile) },
+                                    modifier = Modifier
+                                        .widthIn(max = 640.dp)
+                                        .padding(horizontal = 16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item(key = "bottom_spacer") {
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+            }
+        }
+    }
+
+    // Add / Edit Customer Form Bottom Sheet
+    if (uiState.isCustomerFormOpen) {
+        CustomerFormSheet(
+            editingCustomer = uiState.editingCustomer,
+            onDismiss = { viewModel.closeCustomerForm() },
+            onSave = { name, mobile, workType, totalBill, initialPaid, notes ->
+                viewModel.saveCustomer(
+                    name = name,
+                    mobile = mobile,
+                    workType = workType,
+                    totalBill = totalBill,
+                    initialPaid = initialPaid,
+                    notes = notes
+                )
+            }
+        )
+    }
+
+    // Add Payment / Installment Modal ("Jama Karein")
+    uiState.paymentModalCustomer?.let { record ->
+        AddPaymentModal(
+            record = record,
+            onDismiss = { viewModel.closePaymentModal() },
+            onConfirmPayment = { amount, note, dateMillis ->
+                viewModel.recordPayment(
+                    customerId = record.customer.id,
+                    customerName = record.customer.name,
+                    amount = amount,
+                    note = note,
+                    paymentDateMillis = dateMillis
+                )
+            }
+        )
+    }
+
+    // Customer Detail & Payment History Sheet
+    uiState.detailCustomer?.let { record ->
+        CustomerDetailSheet(
+            record = record,
+            onDismiss = { viewModel.closeCustomerDetail() },
+            onAddPaymentClick = { viewModel.openPaymentModal(record.customer.id) },
+            onEditCustomerClick = { viewModel.openEditCustomerForm(record.customer) },
+            onDeleteCustomerConfirm = { viewModel.deleteCustomer(record.customer) },
+            onDeletePayment = { payment -> viewModel.deletePayment(payment.id) },
+            onCopyWhatsAppClick = { copyWhatsAppReminder(record) },
+            onShareWhatsAppClick = { shareWhatsAppReminder(record) },
+            onCallClick = { dialCustomer(record.customer.mobile) }
+        )
+    }
+
+    // JSON Backup & Restore Sheet
+    if (uiState.isBackupSheetOpen) {
+        val totalPaymentsCount = remember(uiState.allCustomers) {
+            uiState.allCustomers.sumOf { it.payments.size }
+        }
+        BackupRestoreSheet(
+            totalCustomers = uiState.summary.totalCustomers,
+            totalPayments = totalPaymentsCount,
+            pendingImportRecordCount = uiState.pendingImportRecordCount,
+            hasPendingImport = uiState.pendingImportJson != null,
+            onDismiss = { viewModel.closeBackupSheet() },
+            onExportJsonClick = {
+                val fileName = "studio_khata_backup_${KhataFormatters.formatFileTimestamp()}.json"
+                exportJsonLauncher.launch(fileName)
+            },
+            onImportJsonClick = {
+                importJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+            },
+            onConfirmImportMerge = { viewModel.confirmImportBackup(replaceExisting = false) },
+            onConfirmImportReplace = { viewModel.confirmImportBackup(replaceExisting = true) },
+            onCancelPendingImport = { viewModel.cancelStagedImport() }
+        )
+    }
+}

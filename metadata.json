@@ -1,0 +1,6 @@
+{
+  "name": "Studio Khata Book",
+  "description": "Hinglish-friendly digital khata and payment ledger for Computer Editing and Wedding Studio shops with installment tracking, WhatsApp reminders, and JSON backup/restore.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
