@@ -67,6 +67,7 @@ import com.example.util.KhataFormatters
 fun CustomerDetailSheet(
     record: CustomerWithPayments,
     onDismiss: () -> Unit,
+    onToggleMixingClick: () -> Unit,
     onAddPaymentClick: () -> Unit,
     onEditCustomerClick: () -> Unit,
     onDeleteCustomerConfirm: () -> Unit,
@@ -85,9 +86,9 @@ fun CustomerDetailSheet(
     if (showDeleteCustomerDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteCustomerDialog = false },
-            title = { Text("Grahak Delete Karein?") },
+            title = { Text("Entry Delete Karein?") },
             text = {
-                Text("${customer.name} ka poora khata aur sabhi payment history hamesha ke liye hat jayega.")
+                Text("S. No. #${customer.serialNo} (${customer.name}) ka khata aur sabhi payment history hamesha ke liye hat jayega.")
             },
             confirmButton = {
                 TextButton(
@@ -157,15 +158,30 @@ fun CustomerDetailSheet(
                 verticalAlignment = Alignment.Top
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = customer.name,
-                        style = MaterialTheme.typography.headlineSmall
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SerialNumberTag(serialNo = customer.serialNo)
+                        Text(
+                            text = customer.name,
+                            style = MaterialTheme.typography.headlineSmall
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = "${customer.workType} • ${KhataFormatters.formatDate(customer.createdAt)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (customer.address.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "Pata: ${customer.address}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     if (customer.mobile.isNotBlank()) {
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
@@ -182,6 +198,12 @@ fun CustomerDetailSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    MixingStatusBadge(
+                        isComplete = customer.isMixingComplete,
+                        onClick = onToggleMixingClick,
+                        testTag = "detail_mixing_badge_${customer.id}"
+                    )
                 }
 
                 Row {

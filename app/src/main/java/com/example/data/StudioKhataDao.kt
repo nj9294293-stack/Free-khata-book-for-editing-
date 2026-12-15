@@ -12,18 +12,24 @@ import kotlinx.coroutines.flow.Flow
 interface StudioKhataDao {
 
     @Transaction
-    @Query("SELECT * FROM customers ORDER BY createdAt DESC")
+    @Query("SELECT * FROM customers ORDER BY serialNo DESC, createdAt DESC")
     fun observeAllCustomersWithPayments(): Flow<List<CustomerWithPayments>>
 
     @Transaction
-    @Query("SELECT * FROM customers ORDER BY createdAt DESC")
+    @Query("SELECT * FROM customers ORDER BY serialNo DESC, createdAt DESC")
     suspend fun getAllCustomersWithPaymentsOnce(): List<CustomerWithPayments>
+
+    @Query("SELECT MAX(serialNo) FROM customers")
+    suspend fun getMaxSerialNo(): Int?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCustomer(customer: CustomerEntity): Long
 
     @Update
     suspend fun updateCustomer(customer: CustomerEntity)
+
+    @Query("UPDATE customers SET isMixingComplete = :isComplete WHERE id = :customerId")
+    suspend fun updateMixingStatus(customerId: Long, isComplete: Boolean)
 
     @Query("DELETE FROM customers WHERE id = :customerId")
     suspend fun deleteCustomerById(customerId: Long)
@@ -67,16 +73,29 @@ interface StudioKhataDao {
         if (replaceExisting) {
             deleteAllCustomers()
         }
+        var nextAutoSerial = (getMaxSerialNo() ?: 0) + 1
         var importedCount = 0
         for (record in records) {
             val cleanName = record.name.trim()
             if (cleanName.isEmpty()) continue
+            val assignedSerial = if (record.serialNo > 0) {
+                if (record.serialNo >= nextAutoSerial) {
+                    nextAutoSerial = record.serialNo + 1
+                }
+                record.serialNo
+            } else {
+                nextAutoSerial++
+            }
+
             val newCustomerId = insertCustomer(
                 CustomerEntity(
+                    serialNo = assignedSerial,
                     name = cleanName,
+                    address = record.address.trim(),
                     mobile = record.mobile.trim(),
                     workType = record.workType.trim().ifEmpty { "Studio Work" },
                     totalBill = record.totalBill.coerceAtLeast(0.0),
+                    isMixingComplete = record.isMixingComplete,
                     notes = record.notes.trim(),
                     createdAt = if (record.createdAt > 0L) record.createdAt else System.currentTimeMillis()
                 )

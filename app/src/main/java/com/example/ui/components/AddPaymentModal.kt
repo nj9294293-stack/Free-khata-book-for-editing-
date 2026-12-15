@@ -133,7 +133,7 @@ fun AddPaymentModal(
                             style = MaterialTheme.typography.headlineSmall
                         )
                         Text(
-                            text = "${customer.name} • ${customer.workType}",
+                            text = "#${customer.serialNo} • ${customer.name} • ${customer.workType}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,

@@ -6,7 +6,7 @@ import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 
 @JsonClass(generateAdapter = true)
 data class KhataBackupPayload(
-    val version: Int = 1,
+    val version: Int = 2,
     val appName: String = "Studio Khata Book",
     val exportedAtMillis: Long = System.currentTimeMillis(),
     val customers: List<BackupCustomerRecord> = emptyList()
@@ -14,10 +14,13 @@ data class KhataBackupPayload(
 
 @JsonClass(generateAdapter = true)
 data class BackupCustomerRecord(
+    val serialNo: Int = 0,
     val name: String,
+    val address: String = "",
     val mobile: String = "",
     val workType: String = "",
     val totalBill: Double = 0.0,
+    val isMixingComplete: Boolean = false,
     val notes: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val payments: List<BackupPaymentRecord> = emptyList()
@@ -40,15 +43,18 @@ object KhataBackupSerializer {
 
     fun exportToJson(records: List<CustomerWithPayments>): String {
         val payload = KhataBackupPayload(
-            version = 1,
+            version = 2,
             appName = "Studio Khata Book",
             exportedAtMillis = System.currentTimeMillis(),
             customers = records.map { entry ->
                 BackupCustomerRecord(
+                    serialNo = entry.customer.serialNo,
                     name = entry.customer.name,
+                    address = entry.customer.address,
                     mobile = entry.customer.mobile,
                     workType = entry.customer.workType,
                     totalBill = entry.customer.totalBill,
+                    isMixingComplete = entry.customer.isMixingComplete,
                     notes = entry.customer.notes,
                     createdAt = entry.customer.createdAt,
                     payments = entry.sortedPayments.map { p ->

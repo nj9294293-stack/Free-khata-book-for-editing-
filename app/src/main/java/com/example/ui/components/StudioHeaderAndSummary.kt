@@ -190,7 +190,7 @@ fun SummaryKpiSection(
             KpiStatCard(
                 label = stringResource(id = R.string.kpi_kul_grahak),
                 value = summary.totalCustomers.toString(),
-                subtitle = "${summary.paidCustomersCount} Clear • ${summary.pendingCustomersCount} Baki",
+                subtitle = "${summary.totalEntries} Kaam • ${summary.mixingCompleteCount} Mixing",
                 icon = Icons.Rounded.Groups,
                 accentColor = semantic.customerGold,
                 containerTint = semantic.customerGoldContainer,

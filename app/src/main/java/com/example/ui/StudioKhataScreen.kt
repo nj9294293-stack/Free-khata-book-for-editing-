@@ -50,6 +50,7 @@ import com.example.data.CustomerWithPayments
 import com.example.ui.components.AddPaymentModal
 import com.example.ui.components.BackupRestoreSheet
 import com.example.ui.components.CustomerDetailSheet
+import com.example.ui.components.CustomerFolderCard
 import com.example.ui.components.CustomerFormSheet
 import com.example.ui.components.CustomerLedgerCard
 import com.example.ui.components.CustomerLedgerTableHeader
@@ -133,8 +134,8 @@ fun StudioKhataScreen(
     val copyWhatsAppReminder: (CustomerWithPayments) -> Unit = { record ->
         val message = KhataFormatters.buildWhatsAppReminderMessage(record)
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("Studio Khata Reminder", message))
-        viewModel.emitMessage("${record.customer.name} ka WhatsApp reminder copy ho gaya!")
+        clipboard.setPrimaryClip(ClipData.newPlainText("Studio Khata Hisab", message))
+        viewModel.emitMessage("#${record.customer.serialNo} (${record.customer.name}) ka Hisab copy ho gaya!")
     }
 
     val shareWhatsAppReminder: (CustomerWithPayments) -> Unit = { record ->
@@ -143,7 +144,7 @@ fun StudioKhataScreen(
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, message)
         }
-        val chooser = Intent.createChooser(sendIntent, "Reminder Share Karein")
+        val chooser = Intent.createChooser(sendIntent, "Hisab / Reminder Share Karein")
         runCatching { context.startActivity(chooser) }
             .onFailure { viewModel.emitMessage("Share app nahi mila — message copy kar lein.") }
     }
@@ -189,6 +190,7 @@ fun StudioKhataScreen(
                 .padding(bottom = innerPadding.calculateBottomPadding())
         ) {
             val useTableLayout = maxWidth >= 720.dp
+            val isSearching = uiState.searchQuery.isNotBlank()
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -221,10 +223,12 @@ fun StudioKhataScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         LedgerSearchAndFilterBar(
+                            viewMode = uiState.viewMode,
                             searchQuery = uiState.searchQuery,
                             activeFilter = uiState.activeFilter,
                             sortOption = uiState.sortOption,
                             summary = uiState.summary,
+                            onViewModeSelected = viewModel::onViewModeSelected,
                             onSearchQueryChange = viewModel::onSearchQueryChange,
                             onFilterSelected = viewModel::onFilterSelected,
                             onSortSelected = viewModel::onSortSelected,
@@ -284,6 +288,44 @@ fun StudioKhataScreen(
                         }
                     }
 
+                    uiState.viewMode == LedgerViewMode.CUSTOMER_FOLDERS -> {
+                        items(
+                            items = uiState.filteredFolders,
+                            key = { "folder_${it.folderKey}" }
+                        ) { folder ->
+                            // Auto-expand matching customer folders whenever searching
+                            val isExpanded = isSearching || folder.folderKey in uiState.expandedFolderKeys
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CustomerFolderCard(
+                                    folder = folder,
+                                    isExpanded = isExpanded,
+                                    onToggleExpand = { viewModel.toggleFolderExpanded(folder.folderKey) },
+                                    onAddNewWorkForCustomer = {
+                                        viewModel.openAddCustomerForm(
+                                            prefill = CustomerFormPrefill(
+                                                name = folder.displayName,
+                                                address = folder.address,
+                                                mobile = folder.mobile
+                                            )
+                                        )
+                                    },
+                                    onEntryDetailClick = { entry -> viewModel.openCustomerDetail(entry.customer.id) },
+                                    onToggleMixingClick = { customer -> viewModel.toggleMixingStatus(customer) },
+                                    onJamaClick = { entry -> viewModel.openPaymentModal(entry.customer.id) },
+                                    onHisabCopyClick = { entry -> copyWhatsAppReminder(entry) },
+                                    onDeleteEntryConfirm = { customer -> viewModel.deleteCustomer(customer) },
+                                    onCallClick = { phone -> dialCustomer(phone) },
+                                    modifier = Modifier
+                                        .widthIn(max = 780.dp)
+                                        .padding(horizontal = 16.dp)
+                                )
+                            }
+                        }
+                    }
+
                     useTableLayout -> {
                         item(key = "table_header") {
                             Box(
@@ -314,6 +356,7 @@ fun StudioKhataScreen(
                                     CustomerLedgerTableRow(
                                         record = record,
                                         onRowClick = { viewModel.openCustomerDetail(record.customer.id) },
+                                        onToggleMixingClick = { viewModel.toggleMixingStatus(record.customer) },
                                         onJamaKareinClick = { viewModel.openPaymentModal(record.customer.id) },
                                         onCopyWhatsAppClick = { copyWhatsAppReminder(record) },
                                         onShareWhatsAppClick = { shareWhatsAppReminder(record) }
@@ -335,6 +378,7 @@ fun StudioKhataScreen(
                                 CustomerLedgerCard(
                                     record = record,
                                     onCardClick = { viewModel.openCustomerDetail(record.customer.id) },
+                                    onToggleMixingClick = { viewModel.toggleMixingStatus(record.customer) },
                                     onJamaKareinClick = { viewModel.openPaymentModal(record.customer.id) },
                                     onCopyWhatsAppClick = { copyWhatsAppReminder(record) },
                                     onShareWhatsAppClick = { shareWhatsAppReminder(record) },
@@ -359,14 +403,19 @@ fun StudioKhataScreen(
     if (uiState.isCustomerFormOpen) {
         CustomerFormSheet(
             editingCustomer = uiState.editingCustomer,
+            prefill = uiState.formPrefill,
+            nextSuggestedSerialNo = uiState.nextSuggestedSerialNo,
             onDismiss = { viewModel.closeCustomerForm() },
-            onSave = { name, mobile, workType, totalBill, initialPaid, notes ->
+            onSave = { serialNo, name, address, mobile, workType, totalBill, initialPaid, isMixingComplete, notes ->
                 viewModel.saveCustomer(
+                    serialNo = serialNo,
                     name = name,
+                    address = address,
                     mobile = mobile,
                     workType = workType,
                     totalBill = totalBill,
                     initialPaid = initialPaid,
+                    isMixingComplete = isMixingComplete,
                     notes = notes
                 )
             }
@@ -395,6 +444,7 @@ fun StudioKhataScreen(
         CustomerDetailSheet(
             record = record,
             onDismiss = { viewModel.closeCustomerDetail() },
+            onToggleMixingClick = { viewModel.toggleMixingStatus(record.customer) },
             onAddPaymentClick = { viewModel.openPaymentModal(record.customer.id) },
             onEditCustomerClick = { viewModel.openEditCustomerForm(record.customer) },
             onDeleteCustomerConfirm = { viewModel.deleteCustomer(record.customer) },
@@ -411,7 +461,7 @@ fun StudioKhataScreen(
             uiState.allCustomers.sumOf { it.payments.size }
         }
         BackupRestoreSheet(
-            totalCustomers = uiState.summary.totalCustomers,
+            totalCustomers = uiState.summary.totalEntries,
             totalPayments = totalPaymentsCount,
             pendingImportRecordCount = uiState.pendingImportRecordCount,
             hasPendingImport = uiState.pendingImportJson != null,

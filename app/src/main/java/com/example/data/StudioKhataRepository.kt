@@ -9,20 +9,27 @@ class StudioKhataRepository(
         dao.observeAllCustomersWithPayments()
 
     suspend fun addCustomer(
+        serialNo: Int,
         name: String,
+        address: String,
         mobile: String,
         workType: String,
         totalBill: Double,
         initialPaid: Double,
+        isMixingComplete: Boolean,
         notes: String
     ): Long {
         val now = System.currentTimeMillis()
+        val safeSerial = if (serialNo > 0) serialNo else ((dao.getMaxSerialNo() ?: 0) + 1)
         return dao.insertCustomerWithInitialPayment(
             customer = CustomerEntity(
+                serialNo = safeSerial,
                 name = name.trim(),
+                address = address.trim(),
                 mobile = mobile.trim(),
                 workType = workType.trim(),
                 totalBill = totalBill.coerceAtLeast(0.0),
+                isMixingComplete = isMixingComplete,
                 notes = notes.trim(),
                 createdAt = now
             ),
@@ -34,21 +41,31 @@ class StudioKhataRepository(
 
     suspend fun updateCustomer(
         existing: CustomerEntity,
+        serialNo: Int,
         name: String,
+        address: String,
         mobile: String,
         workType: String,
         totalBill: Double,
+        isMixingComplete: Boolean,
         notes: String
     ) {
         dao.updateCustomer(
             existing.copy(
+                serialNo = if (serialNo > 0) serialNo else existing.serialNo,
                 name = name.trim(),
+                address = address.trim(),
                 mobile = mobile.trim(),
                 workType = workType.trim(),
                 totalBill = totalBill.coerceAtLeast(0.0),
+                isMixingComplete = isMixingComplete,
                 notes = notes.trim()
             )
         )
+    }
+
+    suspend fun toggleMixingStatus(customerId: Long, isComplete: Boolean) {
+        dao.updateMixingStatus(customerId, isComplete)
     }
 
     suspend fun deleteCustomer(customerId: Long) {

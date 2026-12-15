@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -24,9 +23,12 @@ import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MovieCreation
+import androidx.compose.material.icons.rounded.PendingActions
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -58,9 +60,77 @@ import com.example.ui.theme.LocalKhataSemanticColors
 import com.example.util.KhataFormatters
 
 @Composable
+fun MixingStatusBadge(
+    isComplete: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier
+) {
+    val semantic = LocalKhataSemanticColors.current
+    val fgColor = if (isComplete) semantic.whatsappTeal else semantic.partialAmber
+    val bgColor = if (isComplete) semantic.whatsappTealContainer else semantic.partialAmberContainer
+
+    Surface(
+        modifier = modifier
+            .height(36.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+        shape = RoundedCornerShape(10.dp),
+        color = bgColor,
+        border = BorderStroke(1.dp, fgColor.copy(alpha = 0.4f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = if (isComplete) Icons.Rounded.TaskAlt else Icons.Rounded.PendingActions,
+                contentDescription = null,
+                tint = fgColor,
+                modifier = Modifier.size(15.dp)
+            )
+            Text(
+                text = if (isComplete) {
+                    stringResource(id = R.string.label_mixing_complete)
+                } else {
+                    stringResource(id = R.string.label_mixing_pending)
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = fgColor,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+fun SerialNumberTag(
+    serialNo: Int,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+    ) {
+        Text(
+            text = "#$serialNo",
+            style = AmountTextStyle.copy(fontSize = 13.sp),
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+        )
+    }
+}
+
+@Composable
 fun CustomerLedgerCard(
     record: CustomerWithPayments,
     onCardClick: () -> Unit,
+    onToggleMixingClick: () -> Unit,
     onJamaKareinClick: () -> Unit,
     onCopyWhatsAppClick: () -> Unit,
     onShareWhatsAppClick: () -> Unit,
@@ -91,14 +161,6 @@ fun CustomerLedgerCard(
         }
     }
 
-    val initials = customer.name
-        .trim()
-        .split(" ")
-        .filter { it.isNotBlank() }
-        .take(2)
-        .joinToString("") { it.first().uppercase() }
-        .ifEmpty { "G" }
-
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -114,27 +176,14 @@ fun CustomerLedgerCard(
         tonalElevation = 1.dp
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            // Top Row: Avatar, Name/Mobile, Status Pill
+            // Top Row: Serial No., Name/Mobile/Address, Payment Status Pill
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Top
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(statusBg),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = initials,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = statusColor,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                SerialNumberTag(serialNo = customer.serialNo)
 
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(10.dp))
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -144,6 +193,26 @@ fun CustomerLedgerCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (customer.address.isNotBlank()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.LocationOn,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = customer.address,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = if (customer.mobile.isNotBlank()) customer.mobile else "Mobile nahi diya",
@@ -184,9 +253,9 @@ fun CustomerLedgerCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-            // Work / Service tag & payment count
+            // Work / Service + Clickable Mixing Status Badge
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -194,7 +263,8 @@ fun CustomerLedgerCard(
             ) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.weight(1f, fill = false)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -217,20 +287,13 @@ fun CustomerLedgerCard(
                     }
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Rounded.History,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "${record.payments.size} Jama",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Spacer(modifier = Modifier.width(8.dp))
+
+                MixingStatusBadge(
+                    isComplete = customer.isMixingComplete,
+                    onClick = onToggleMixingClick,
+                    testTag = "mixing_badge_${customer.id}"
+                )
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -250,7 +313,7 @@ fun CustomerLedgerCard(
                             modifier = Modifier.weight(1f)
                         )
                         AmountColumn(
-                            title = "Jama",
+                            title = "Jama (${record.payments.size})",
                             amount = KhataFormatters.formatInr(record.totalPaid),
                             amountColor = semantic.paidGreen,
                             modifier = Modifier.weight(1f),
@@ -384,44 +447,50 @@ fun CustomerLedgerTableHeader(modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Grahak & Mobile",
+                text = "S. No.",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1.8f)
+                modifier = Modifier.weight(0.65f)
             )
             Text(
-                text = "Kaam / Service",
+                text = "Grahak, Pata & Mobile",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1.5f)
+                modifier = Modifier.weight(1.7f)
+            )
+            Text(
+                text = "Kaam & Mixing",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1.6f)
             )
             Text(
                 text = "Kul Bill",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.End,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(0.95f)
             )
             Text(
                 text = "Jama",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.End,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(0.95f)
             )
             Text(
                 text = "Baki",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.End,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(0.95f)
             )
             Text(
                 text = "Action",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.End,
-                modifier = Modifier.weight(1.8f)
+                modifier = Modifier.weight(1.7f)
             )
         }
     }
@@ -431,6 +500,7 @@ fun CustomerLedgerTableHeader(modifier: Modifier = Modifier) {
 fun CustomerLedgerTableRow(
     record: CustomerWithPayments,
     onRowClick: () -> Unit,
+    onToggleMixingClick: () -> Unit,
     onJamaKareinClick: () -> Unit,
     onCopyWhatsAppClick: () -> Unit,
     onShareWhatsAppClick: () -> Unit,
@@ -457,32 +527,44 @@ fun CustomerLedgerTableRow(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1.8f)) {
+            Box(modifier = Modifier.weight(0.65f)) {
+                SerialNumberTag(serialNo = customer.serialNo)
+            }
+
+            Column(modifier = Modifier.weight(1.7f)) {
                 Text(
                     text = customer.name,
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                val subtitle = listOfNotNull(
+                    customer.address.takeIf { it.isNotBlank() },
+                    customer.mobile.takeIf { it.isNotBlank() }
+                ).joinToString(" • ").ifEmpty { "—" }
                 Text(
-                    text = customer.mobile.ifBlank { "—" },
+                    text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
-            Column(modifier = Modifier.weight(1.5f)) {
+            Column(
+                modifier = Modifier.weight(1.6f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 Text(
                     text = customer.workType,
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = "${record.payments.size} payment entries",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                MixingStatusBadge(
+                    isComplete = customer.isMixingComplete,
+                    onClick = onToggleMixingClick,
+                    testTag = "mixing_table_badge_${customer.id}"
                 )
             }
 
@@ -491,7 +573,7 @@ fun CustomerLedgerTableRow(
                 style = AmountTextStyle.copy(fontSize = 14.sp),
                 color = semantic.billIndigo,
                 textAlign = TextAlign.End,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(0.95f)
             )
 
             Text(
@@ -499,7 +581,7 @@ fun CustomerLedgerTableRow(
                 style = AmountTextStyle.copy(fontSize = 14.sp),
                 color = semantic.paidGreen,
                 textAlign = TextAlign.End,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(0.95f)
             )
 
             Text(
@@ -507,11 +589,11 @@ fun CustomerLedgerTableRow(
                 style = AmountTextStyle.copy(fontSize = 14.sp),
                 color = dueColor,
                 textAlign = TextAlign.End,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(0.95f)
             )
 
             Row(
-                modifier = Modifier.weight(1.8f),
+                modifier = Modifier.weight(1.7f),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -556,7 +638,7 @@ fun CustomerLedgerTableRow(
 }
 
 @Composable
-private fun AmountColumn(
+internal fun AmountColumn(
     title: String,
     amount: String,
     amountColor: Color,
@@ -634,7 +716,7 @@ fun EmptyKhataIllustrationCard(
                 Icon(imageVector = Icons.Rounded.Add, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Pehla Grahak Jodein",
+                    text = "Pehli Entry Jodein",
                     style = MaterialTheme.typography.labelLarge
                 )
             }

@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,11 +20,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CurrencyRupee
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MovieCreation
 import androidx.compose.material.icons.rounded.Notes
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Phone
+import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -41,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -49,6 +54,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.CustomerEntity
+import com.example.ui.CustomerFormPrefill
 import com.example.ui.theme.AmountTextStyle
 import com.example.ui.theme.LocalKhataSemanticColors
 import com.example.util.KhataFormatters
@@ -57,13 +63,18 @@ import com.example.util.KhataFormatters
 @Composable
 fun CustomerFormSheet(
     editingCustomer: CustomerEntity?,
+    prefill: CustomerFormPrefill?,
+    nextSuggestedSerialNo: Int,
     onDismiss: () -> Unit,
     onSave: (
+        serialNo: Int,
         name: String,
+        address: String,
         mobile: String,
         workType: String,
         totalBill: Double,
         initialPaid: Double,
+        isMixingComplete: Boolean,
         notes: String
     ) -> Unit
 ) {
@@ -71,21 +82,39 @@ fun CustomerFormSheet(
     val semantic = LocalKhataSemanticColors.current
     val isEditing = editingCustomer != null
 
-    var name by remember(editingCustomer?.id) { mutableStateOf(editingCustomer?.name.orEmpty()) }
-    var mobile by remember(editingCustomer?.id) { mutableStateOf(editingCustomer?.mobile.orEmpty()) }
-    var workType by remember(editingCustomer?.id) {
+    val formKey = remember(editingCustomer?.id, prefill) {
+        "${editingCustomer?.id ?: "new"}_${prefill?.name.orEmpty()}_$nextSuggestedSerialNo"
+    }
+
+    var serialNoText by remember(formKey) {
+        mutableStateOf((editingCustomer?.serialNo ?: nextSuggestedSerialNo).toString())
+    }
+    var name by remember(formKey) {
+        mutableStateOf(editingCustomer?.name ?: prefill?.name.orEmpty())
+    }
+    var address by remember(formKey) {
+        mutableStateOf(editingCustomer?.address ?: prefill?.address.orEmpty())
+    }
+    var mobile by remember(formKey) {
+        mutableStateOf(editingCustomer?.mobile ?: prefill?.mobile.orEmpty())
+    }
+    var workType by remember(formKey) {
         mutableStateOf(editingCustomer?.workType ?: KhataFormatters.WORK_TYPE_PRESETS.first())
     }
-    var totalBillText by remember(editingCustomer?.id) {
+    var totalBillText by remember(formKey) {
         mutableStateOf(
             editingCustomer?.totalBill?.let {
                 if (it % 1.0 == 0.0) it.toLong().toString() else it.toString()
             }.orEmpty()
         )
     }
-    var initialPaidText by remember(editingCustomer?.id) { mutableStateOf("") }
-    var notes by remember(editingCustomer?.id) { mutableStateOf(editingCustomer?.notes.orEmpty()) }
+    var initialPaidText by remember(formKey) { mutableStateOf("") }
+    var isMixingComplete by remember(formKey) {
+        mutableStateOf(editingCustomer?.isMixingComplete ?: false)
+    }
+    var notes by remember(formKey) { mutableStateOf(editingCustomer?.notes.orEmpty()) }
 
+    var serialError by remember { mutableStateOf<String?>(null) }
     var nameError by remember { mutableStateOf<String?>(null) }
     var workError by remember { mutableStateOf<String?>(null) }
     var billError by remember { mutableStateOf<String?>(null) }
@@ -116,13 +145,21 @@ fun CustomerFormSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (isEditing) "Grahak Details Update Karein" else "Naya Grahak / Kaam Jodein",
+                        text = when {
+                            isEditing -> "Entry Update Karein"
+                            prefill != null -> "${prefill.name} — Naya Kaam"
+                            else -> "Nayi Entry / Kaam Jodein"
+                        },
                         style = MaterialTheme.typography.headlineSmall
                     )
                     Text(
-                        text = if (isEditing) "Naam, kaam ya kul bill badlein" else "Bill aur aaj jama raqam bharein — Baki apne aap calculate hoga",
+                        text = if (isEditing) {
+                            "Serial No., details, mixing ya bill badlein"
+                        } else {
+                            "Auto Serial No. #$nextSuggestedSerialNo (ya apna book no. daalein)"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -138,23 +175,66 @@ fun CustomerFormSheet(
                 }
             }
 
+            // Serial No. + Customer Name Row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(
+                    value = serialNoText,
+                    onValueChange = { input ->
+                        val digits = input.filter { it.isDigit() }.take(7)
+                        serialNoText = digits
+                        serialError = null
+                    },
+                    label = { Text("S. No. *") },
+                    placeholder = { Text(nextSuggestedSerialNo.toString()) },
+                    leadingIcon = { Icon(Icons.Rounded.Tag, contentDescription = null) },
+                    isError = serialError != null,
+                    supportingText = serialError?.let { err -> { Text(err) } },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .weight(0.42f)
+                        .testTag("customer_serial_input")
+                )
+
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = {
+                        name = it
+                        nameError = null
+                    },
+                    label = { Text("${stringResource(id = R.string.label_customer_name)} *") },
+                    placeholder = { Text("Rahul Verma") },
+                    leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
+                    isError = nameError != null,
+                    supportingText = nameError?.let { err -> { Text(err) } },
+                    singleLine = true,
+                    keyboardOptions = KeyboardCapitalization.Words.let {
+                        KeyboardOptions(capitalization = it)
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .weight(0.58f)
+                        .testTag("customer_name_input")
+                )
+            }
+
+            // Address (Pata) & Mobile Number
             OutlinedTextField(
-                value = name,
-                onValueChange = {
-                    name = it
-                    nameError = null
-                },
-                label = { Text("${stringResource(id = R.string.label_customer_name)} *") },
-                placeholder = { Text("Jaise: Rajesh Kumar / Sharma Ji") },
-                leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
-                isError = nameError != null,
-                supportingText = nameError?.let { err -> { Text(err) } },
+                value = address,
+                onValueChange = { address = it },
+                label = { Text(stringResource(id = R.string.label_address)) },
+                placeholder = { Text("Gaon / Mohalla / Shahar ka pata") },
+                leadingIcon = { Icon(Icons.Rounded.LocationOn, contentDescription = null) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("customer_name_input")
+                    .testTag("customer_address_input")
             )
 
             OutlinedTextField(
@@ -174,6 +254,7 @@ fun CustomerFormSheet(
                     .testTag("customer_mobile_input")
             )
 
+            // Work / Editing Vivaran
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedTextField(
                     value = workType,
@@ -219,6 +300,7 @@ fun CustomerFormSheet(
                 }
             }
 
+            // Kul Bill & Aaj Jama Raqam
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -265,7 +347,7 @@ fun CustomerFormSheet(
                 }
             }
 
-            // Auto-calculated Baki Raqam live preview (for new customers)
+            // Auto-calculated Baki Raqam live preview (for new entries)
             if (!isEditing) {
                 val bakiColor = when {
                     isOverPaid -> semantic.partialAmber
@@ -324,6 +406,50 @@ fun CustomerFormSheet(
                 }
             }
 
+            // Mixing Complete Checkbox Row
+            val mixingBg = if (isMixingComplete) semantic.whatsappTealContainer else MaterialTheme.colorScheme.surfaceContainerLow
+            val mixingBorder = if (isMixingComplete) semantic.whatsappTeal.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outline
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = mixingBg,
+                border = BorderStroke(1.dp, mixingBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { isMixingComplete = !isMixingComplete }
+                    .testTag("mixing_complete_checkbox_row")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = isMixingComplete,
+                        onCheckedChange = { isMixingComplete = it },
+                        modifier = Modifier.testTag("mixing_complete_checkbox")
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(id = R.string.label_mixing_complete),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = if (isMixingComplete) semantic.whatsappTeal else MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (isMixingComplete) {
+                                "Editing / Mixing poora ho chuka hai"
+                            } else {
+                                "Tick karein agar video/photo mixing complete ho gaya ho"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
             OutlinedTextField(
                 value = notes,
                 onValueChange = { notes = it },
@@ -342,18 +468,23 @@ fun CustomerFormSheet(
 
             Button(
                 onClick = {
+                    val parsedSerial = serialNoText.trim().toIntOrNull()
                     val trimmedName = name.trim()
                     val trimmedWork = workType.trim()
                     val billVal = totalBillText.trim().toDoubleOrNull()
                     val paidVal = initialPaidText.trim().toDoubleOrNull() ?: 0.0
 
                     var valid = true
+                    if (parsedSerial == null || parsedSerial <= 0) {
+                        serialError = "Sahi No. daalein"
+                        valid = false
+                    }
                     if (trimmedName.isEmpty()) {
                         nameError = "Grahak ka naam likhna zaroori hai"
                         valid = false
                     }
                     if (trimmedWork.isEmpty()) {
-                        workError = "Kaam / Service likhein"
+                        workError = "Kaam / Editing Vivaran likhein"
                         valid = false
                     }
                     if (billVal == null || billVal <= 0.0) {
@@ -361,13 +492,16 @@ fun CustomerFormSheet(
                         valid = false
                     }
 
-                    if (valid && billVal != null) {
+                    if (valid && parsedSerial != null && billVal != null) {
                         onSave(
+                            parsedSerial,
                             trimmedName,
+                            address.trim(),
                             mobile.trim(),
                             trimmedWork,
                             billVal,
                             paidVal.coerceAtLeast(0.0),
+                            isMixingComplete,
                             notes.trim()
                         )
                     }
@@ -379,7 +513,7 @@ fun CustomerFormSheet(
                 shape = RoundedCornerShape(14.dp)
             ) {
                 Text(
-                    text = if (isEditing) "Changes Save Karein" else "Grahak Khata Save Karein",
+                    text = if (isEditing) "Changes Save Karein" else "Khata Entry Save Karein",
                     style = MaterialTheme.typography.titleSmall
                 )
             }

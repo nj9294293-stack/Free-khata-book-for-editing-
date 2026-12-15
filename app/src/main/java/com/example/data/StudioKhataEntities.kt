@@ -10,10 +10,13 @@ import androidx.room.Relation
 @Entity(tableName = "customers")
 data class CustomerEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val serialNo: Int = 1,
     val name: String,
+    val address: String = "",
     val mobile: String,
     val workType: String,
     val totalBill: Double,
+    val isMixingComplete: Boolean = false,
     val notes: String = "",
     val createdAt: Long = System.currentTimeMillis()
 )

@@ -18,16 +18,47 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+enum class LedgerViewMode {
+    ALL_ENTRIES,
+    CUSTOMER_FOLDERS
+}
+
 enum class LedgerFilter {
     ALL,
     PENDING,
-    PAID
+    PAID,
+    MIXING_COMPLETE
 }
 
 enum class LedgerSort(val label: String) {
-    NEWEST("Naya Pehle"),
+    SERIAL_DESC("S. No. Naya"),
+    SERIAL_ASC("S. No. 1 → N"),
     HIGHEST_DUE("Zyada Baki"),
     NAME_AZ("Naam A-Z")
+}
+
+data class CustomerFormPrefill(
+    val name: String = "",
+    val address: String = "",
+    val mobile: String = ""
+)
+
+data class CustomerFolderGroup(
+    val folderKey: String,
+    val displayName: String,
+    val address: String,
+    val mobile: String,
+    val entries: List<CustomerWithPayments>,
+    val totalOrders: Int,
+    val mixingCompleteCount: Int,
+    val folderTotalBill: Double,
+    val folderTotalJama: Double,
+    val folderTotalBaki: Double
+) {
+    val isAllPaid: Boolean get() = folderTotalBaki <= 0.005
+    val isAllMixingComplete: Boolean get() = totalOrders > 0 && mixingCompleteCount == totalOrders
+    val paymentProgress: Float
+        get() = if (folderTotalBill <= 0.0) 1f else (folderTotalJama / folderTotalBill).toFloat().coerceIn(0f, 1f)
 }
 
 data class KhataSummary(
@@ -35,20 +66,27 @@ data class KhataSummary(
     val totalPaid: Double = 0.0,
     val totalDue: Double = 0.0,
     val totalCustomers: Int = 0,
+    val totalEntries: Int = 0,
     val pendingCustomersCount: Int = 0,
-    val paidCustomersCount: Int = 0
+    val paidCustomersCount: Int = 0,
+    val mixingCompleteCount: Int = 0
 )
 
 data class StudioKhataUiState(
     val allCustomers: List<CustomerWithPayments> = emptyList(),
     val filteredCustomers: List<CustomerWithPayments> = emptyList(),
+    val filteredFolders: List<CustomerFolderGroup> = emptyList(),
     val summary: KhataSummary = KhataSummary(),
+    val nextSuggestedSerialNo: Int = 1,
+    val viewMode: LedgerViewMode = LedgerViewMode.ALL_ENTRIES,
     val searchQuery: String = "",
     val activeFilter: LedgerFilter = LedgerFilter.ALL,
-    val sortOption: LedgerSort = LedgerSort.NEWEST,
+    val sortOption: LedgerSort = LedgerSort.SERIAL_DESC,
+    val expandedFolderKeys: Set<String> = emptySet(),
     val isLoading: Boolean = true,
     val isCustomerFormOpen: Boolean = false,
     val editingCustomer: CustomerEntity? = null,
+    val formPrefill: CustomerFormPrefill? = null,
     val paymentModalCustomerId: Long? = null,
     val detailCustomerId: Long? = null,
     val isBackupSheetOpen: Boolean = false,
@@ -62,9 +100,18 @@ data class StudioKhataUiState(
         get() = detailCustomerId?.let { id -> allCustomers.firstOrNull { it.customer.id == id } }
 }
 
+private data class FilterControlsState(
+    val viewMode: LedgerViewMode = LedgerViewMode.ALL_ENTRIES,
+    val searchQuery: String = "",
+    val activeFilter: LedgerFilter = LedgerFilter.ALL,
+    val sortOption: LedgerSort = LedgerSort.SERIAL_DESC,
+    val expandedFolderKeys: Set<String> = emptySet()
+)
+
 private data class ModalControlsState(
     val isCustomerFormOpen: Boolean = false,
     val editingCustomer: CustomerEntity? = null,
+    val formPrefill: CustomerFormPrefill? = null,
     val paymentModalCustomerId: Long? = null,
     val detailCustomerId: Long? = null,
     val isBackupSheetOpen: Boolean = false,
@@ -76,9 +123,7 @@ class StudioKhataViewModel(
     private val repository: StudioKhataRepository
 ) : ViewModel() {
 
-    private val searchQuery = MutableStateFlow("")
-    private val activeFilter = MutableStateFlow(LedgerFilter.ALL)
-    private val sortOption = MutableStateFlow(LedgerSort.NEWEST)
+    private val filterControls = MutableStateFlow(FilterControlsState())
     private val modalState = MutableStateFlow(ModalControlsState())
 
     private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
@@ -86,67 +131,147 @@ class StudioKhataViewModel(
 
     val uiState: StateFlow<StudioKhataUiState> = combine(
         repository.customersWithPayments,
-        searchQuery,
-        activeFilter,
-        sortOption,
+        filterControls,
         modalState
-    ) { customers, query, filter, sort, modals ->
+    ) { customers, controls, modals ->
         val totalBill = customers.sumOf { it.customer.totalBill }
         val totalPaid = customers.sumOf { it.totalPaid }
         val totalDue = customers.sumOf { it.remainingDue }
         val paidCount = customers.count { it.isPaid }
         val pendingCount = customers.size - paidCount
+        val mixingCompleteCount = customers.count { it.customer.isMixingComplete }
+        val uniqueCustomersCount = customers
+            .map { KhataFormatters.normalizeCustomerKey(it.customer.name) }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .size
+
+        val nextSerialNo = (customers.maxOfOrNull { it.customer.serialNo } ?: 0) + 1
 
         val summary = KhataSummary(
             totalBill = totalBill,
             totalPaid = totalPaid,
             totalDue = totalDue,
-            totalCustomers = customers.size,
+            totalCustomers = uniqueCustomersCount,
+            totalEntries = customers.size,
             pendingCustomersCount = pendingCount,
-            paidCustomersCount = paidCount
+            paidCustomersCount = paidCount,
+            mixingCompleteCount = mixingCompleteCount
         )
 
-        val trimmedQuery = query.trim().lowercase()
+        val trimmedQuery = controls.searchQuery.trim()
+        val lowerQuery = trimmedQuery.lowercase()
+        val cleanedSerialQuery = lowerQuery
+            .removePrefix("s.no.")
+            .removePrefix("s.no")
+            .removePrefix("sno")
+            .trim()
+            .removePrefix("#")
+            .trim()
+
         val filtered = customers.asSequence()
             .filter { entry ->
-                when (filter) {
+                when (controls.activeFilter) {
                     LedgerFilter.ALL -> true
                     LedgerFilter.PENDING -> !entry.isPaid
                     LedgerFilter.PAID -> entry.isPaid
+                    LedgerFilter.MIXING_COMPLETE -> entry.customer.isMixingComplete
                 }
             }
             .filter { entry ->
-                if (trimmedQuery.isEmpty()) {
+                if (lowerQuery.isEmpty()) {
                     true
                 } else {
-                    entry.customer.name.lowercase().contains(trimmedQuery) ||
-                        entry.customer.mobile.lowercase().contains(trimmedQuery) ||
-                        entry.customer.workType.lowercase().contains(trimmedQuery) ||
-                        entry.customer.notes.lowercase().contains(trimmedQuery)
+                    val c = entry.customer
+                    val serialStr = c.serialNo.toString()
+                    val serialMatches = (cleanedSerialQuery.isNotEmpty() && serialStr.contains(cleanedSerialQuery)) ||
+                        "#${c.serialNo}".contains(lowerQuery)
+                    serialMatches ||
+                        c.name.lowercase().contains(lowerQuery) ||
+                        c.address.lowercase().contains(lowerQuery) ||
+                        c.mobile.lowercase().contains(lowerQuery) ||
+                        c.workType.lowercase().contains(lowerQuery) ||
+                        c.notes.lowercase().contains(lowerQuery)
                 }
             }
             .let { seq ->
-                when (sort) {
-                    LedgerSort.NEWEST -> seq.sortedByDescending { it.customer.createdAt }
-                    LedgerSort.HIGHEST_DUE -> seq.sortedWith(
-                        compareByDescending<CustomerWithPayments> { it.remainingDue }
+                when (controls.sortOption) {
+                    LedgerSort.SERIAL_DESC -> seq.sortedWith(
+                        compareByDescending<CustomerWithPayments> { it.customer.serialNo }
                             .thenByDescending { it.customer.createdAt }
                     )
-                    LedgerSort.NAME_AZ -> seq.sortedBy { it.customer.name.lowercase() }
+                    LedgerSort.SERIAL_ASC -> seq.sortedWith(
+                        compareBy<CustomerWithPayments> { it.customer.serialNo }
+                            .thenBy { it.customer.createdAt }
+                    )
+                    LedgerSort.HIGHEST_DUE -> seq.sortedWith(
+                        compareByDescending<CustomerWithPayments> { it.remainingDue }
+                            .thenByDescending { it.customer.serialNo }
+                    )
+                    LedgerSort.NAME_AZ -> seq.sortedWith(
+                        compareBy<CustomerWithPayments> { it.customer.name.lowercase() }
+                            .thenByDescending { it.customer.serialNo }
+                    )
                 }
             }
             .toList()
 
+        // Group filtered entries case-insensitively by Customer Name into folders
+        val folders = filtered
+            .groupBy { KhataFormatters.normalizeCustomerKey(it.customer.name).ifEmpty { "grahak_${it.customer.id}" } }
+            .map { (key, groupEntries) ->
+                val latestEntry = groupEntries.maxByOrNull { it.customer.createdAt } ?: groupEntries.first()
+                val sortedGroupEntries = groupEntries.sortedWith(
+                    compareByDescending<CustomerWithPayments> { it.customer.serialNo }
+                        .thenByDescending { it.customer.createdAt }
+                )
+                val bestAddress = sortedGroupEntries.firstOrNull { it.customer.address.isNotBlank() }?.customer?.address.orEmpty()
+                val bestMobile = sortedGroupEntries.firstOrNull { it.customer.mobile.isNotBlank() }?.customer?.mobile.orEmpty()
+
+                CustomerFolderGroup(
+                    folderKey = key,
+                    displayName = latestEntry.customer.name.trim(),
+                    address = bestAddress,
+                    mobile = bestMobile,
+                    entries = sortedGroupEntries,
+                    totalOrders = sortedGroupEntries.size,
+                    mixingCompleteCount = sortedGroupEntries.count { it.customer.isMixingComplete },
+                    folderTotalBill = sortedGroupEntries.sumOf { it.customer.totalBill },
+                    folderTotalJama = sortedGroupEntries.sumOf { it.totalPaid },
+                    folderTotalBaki = sortedGroupEntries.sumOf { it.remainingDue }
+                )
+            }
+            .let { list ->
+                when (controls.sortOption) {
+                    LedgerSort.SERIAL_DESC -> list.sortedByDescending { group ->
+                        group.entries.maxOfOrNull { it.customer.serialNo } ?: 0
+                    }
+                    LedgerSort.SERIAL_ASC -> list.sortedBy { group ->
+                        group.entries.minOfOrNull { it.customer.serialNo } ?: 0
+                    }
+                    LedgerSort.HIGHEST_DUE -> list.sortedWith(
+                        compareByDescending<CustomerFolderGroup> { it.folderTotalBaki }
+                            .thenBy { it.displayName.lowercase() }
+                    )
+                    LedgerSort.NAME_AZ -> list.sortedBy { it.displayName.lowercase() }
+                }
+            }
+
         StudioKhataUiState(
             allCustomers = customers,
             filteredCustomers = filtered,
+            filteredFolders = folders,
             summary = summary,
-            searchQuery = query,
-            activeFilter = filter,
-            sortOption = sort,
+            nextSuggestedSerialNo = nextSerialNo,
+            viewMode = controls.viewMode,
+            searchQuery = controls.searchQuery,
+            activeFilter = controls.activeFilter,
+            sortOption = controls.sortOption,
+            expandedFolderKeys = controls.expandedFolderKeys,
             isLoading = false,
             isCustomerFormOpen = modals.isCustomerFormOpen,
             editingCustomer = modals.editingCustomer,
+            formPrefill = modals.formPrefill,
             paymentModalCustomerId = modals.paymentModalCustomerId,
             detailCustomerId = modals.detailCustomerId,
             isBackupSheetOpen = modals.isBackupSheetOpen,
@@ -159,22 +284,33 @@ class StudioKhataViewModel(
         initialValue = StudioKhataUiState()
     )
 
+    fun onViewModeSelected(mode: LedgerViewMode) {
+        filterControls.value = filterControls.value.copy(viewMode = mode)
+    }
+
     fun onSearchQueryChange(newQuery: String) {
-        searchQuery.value = newQuery
+        filterControls.value = filterControls.value.copy(searchQuery = newQuery)
     }
 
     fun onFilterSelected(filter: LedgerFilter) {
-        activeFilter.value = filter
+        filterControls.value = filterControls.value.copy(activeFilter = filter)
     }
 
     fun onSortSelected(sort: LedgerSort) {
-        sortOption.value = sort
+        filterControls.value = filterControls.value.copy(sortOption = sort)
     }
 
-    fun openAddCustomerForm() {
+    fun toggleFolderExpanded(folderKey: String) {
+        val current = filterControls.value.expandedFolderKeys
+        val updated = if (folderKey in current) current - folderKey else current + folderKey
+        filterControls.value = filterControls.value.copy(expandedFolderKeys = updated)
+    }
+
+    fun openAddCustomerForm(prefill: CustomerFormPrefill? = null) {
         modalState.value = modalState.value.copy(
             isCustomerFormOpen = true,
-            editingCustomer = null
+            editingCustomer = null,
+            formPrefill = prefill
         )
     }
 
@@ -182,6 +318,7 @@ class StudioKhataViewModel(
         modalState.value = modalState.value.copy(
             isCustomerFormOpen = true,
             editingCustomer = customer,
+            formPrefill = null,
             detailCustomerId = null
         )
     }
@@ -189,7 +326,8 @@ class StudioKhataViewModel(
     fun closeCustomerForm() {
         modalState.value = modalState.value.copy(
             isCustomerFormOpen = false,
-            editingCustomer = null
+            editingCustomer = null,
+            formPrefill = null
         )
     }
 
@@ -222,38 +360,62 @@ class StudioKhataViewModel(
     }
 
     fun saveCustomer(
+        serialNo: Int,
         name: String,
+        address: String,
         mobile: String,
         workType: String,
         totalBill: Double,
         initialPaid: Double,
+        isMixingComplete: Boolean,
         notes: String
     ) {
         val editing = modalState.value.editingCustomer
         viewModelScope.launch {
             if (editing == null) {
                 repository.addCustomer(
+                    serialNo = serialNo,
                     name = name,
+                    address = address,
                     mobile = mobile,
                     workType = workType,
                     totalBill = totalBill,
                     initialPaid = initialPaid,
+                    isMixingComplete = isMixingComplete,
                     notes = notes
                 )
+                val folderKey = KhataFormatters.normalizeCustomerKey(name)
+                if (folderKey.isNotEmpty()) {
+                    filterControls.value = filterControls.value.copy(
+                        expandedFolderKeys = filterControls.value.expandedFolderKeys + folderKey
+                    )
+                }
                 closeCustomerForm()
-                _snackbarEvents.emit("${name.trim()} ka khata jod diya gaya!")
+                _snackbarEvents.emit("S. No. #$serialNo (${name.trim()}) ka khata jod diya gaya!")
             } else {
                 repository.updateCustomer(
                     existing = editing,
+                    serialNo = serialNo,
                     name = name,
+                    address = address,
                     mobile = mobile,
                     workType = workType,
                     totalBill = totalBill,
+                    isMixingComplete = isMixingComplete,
                     notes = notes
                 )
                 closeCustomerForm()
-                _snackbarEvents.emit("${name.trim()} ki jankari update ho gayi!")
+                _snackbarEvents.emit("S. No. #$serialNo (${name.trim()}) update ho gaya!")
             }
+        }
+    }
+
+    fun toggleMixingStatus(customer: CustomerEntity) {
+        val newStatus = !customer.isMixingComplete
+        viewModelScope.launch {
+            repository.toggleMixingStatus(customer.id, newStatus)
+            val statusText = if (newStatus) "Mixing Complete" else "Mixing Pending"
+            _snackbarEvents.emit("#${customer.serialNo} (${customer.name}): $statusText mark ho gaya!")
         }
     }
 
@@ -266,7 +428,7 @@ class StudioKhataViewModel(
             if (modalState.value.paymentModalCustomerId == customer.id) {
                 closePaymentModal()
             }
-            _snackbarEvents.emit("${customer.name} ka record delete ho gaya.")
+            _snackbarEvents.emit("S. No. #${customer.serialNo} (${customer.name}) hata diya gaya.")
         }
     }
 
@@ -345,7 +507,7 @@ class StudioKhataViewModel(
                 onSuccess = { count ->
                     closeBackupSheet()
                     val modeLabel = if (replaceExisting) "restore" else "jode"
-                    _snackbarEvents.emit("$count grahak records safaltapurvak $modeLabel gaye!")
+                    _snackbarEvents.emit("$count entries safaltapurvak $modeLabel gayi!")
                 },
                 onFailure = { err ->
                     _snackbarEvents.emit(err.message ?: "Import fail ho gaya.")

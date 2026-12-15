@@ -67,35 +67,49 @@ object KhataFormatters {
         return sdf.format(Date(millis))
     }
 
+    fun normalizeCustomerKey(name: String): String {
+        return name.trim()
+            .replace(Regex("\\s+"), " ")
+            .lowercase(Locale.ROOT)
+    }
+
     fun buildWhatsAppReminderMessage(record: CustomerWithPayments): String {
         val c = record.customer
         val bill = formatInr(c.totalBill)
         val paid = formatInr(record.totalPaid)
         val due = formatInr(record.remainingDue)
+        val mixingText = if (c.isMixingComplete) "Complete" else "Pending"
         val lastPayment = record.sortedPayments.firstOrNull()
         val lastPaymentLine = if (lastPayment != null) {
             "\nAakhiri Jama: ${formatInr(lastPayment.amount)} (${formatDate(lastPayment.paymentDateMillis)})"
         } else {
             ""
         }
+        val addressLine = if (c.address.isNotBlank()) "\nPata: ${c.address}" else ""
 
         return if (record.isPaid) {
             buildString {
                 append("Namaste ${c.name} ji,\n\n")
                 append("*Studio Khata Book - Payment Summary*\n")
+                append("S. No.: #${c.serialNo}\n")
                 append("Kaam: ${c.workType}\n")
-                append("Kul Bill: $bill\n")
+                append("Mixing Status: $mixingText")
+                append(addressLine)
+                append("\nKul Bill: $bill\n")
                 append("Kul Jama: $paid\n")
-                append("Baki Raqam: ₹0 (Clear / Paid)")
+                append("Baki Raqam: ₹0 (Clear / Jama)")
                 append(lastPaymentLine)
                 append("\n\nAapka poora payment mil gaya hai. Dhanyavaad!")
             }
         } else {
             buildString {
                 append("Namaste ${c.name} ji,\n\n")
-                append("*Studio Khata Book - Payment Reminder*\n")
+                append("*Studio Khata Book - Hisab / Payment Reminder*\n")
+                append("S. No.: #${c.serialNo}\n")
                 append("Kaam: ${c.workType}\n")
-                append("Kul Bill: $bill\n")
+                append("Mixing Status: $mixingText")
+                append(addressLine)
+                append("\nKul Bill: $bill\n")
                 append("Ab Tak Jama: $paid\n")
                 append("*Baki Raqam: $due*")
                 append(lastPaymentLine)

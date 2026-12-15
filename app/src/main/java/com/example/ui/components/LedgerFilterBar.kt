@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,14 +10,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FolderSpecial
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -25,6 +32,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,21 +41,28 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.KhataSummary
 import com.example.ui.LedgerFilter
 import com.example.ui.LedgerSort
+import com.example.ui.LedgerViewMode
 import com.example.ui.theme.LocalKhataSemanticColors
 
 @Composable
 fun LedgerSearchAndFilterBar(
+    viewMode: LedgerViewMode,
     searchQuery: String,
     activeFilter: LedgerFilter,
     sortOption: LedgerSort,
     summary: KhataSummary,
+    onViewModeSelected: (LedgerViewMode) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onFilterSelected: (LedgerFilter) -> Unit,
     onSortSelected: (LedgerSort) -> Unit,
@@ -56,7 +71,43 @@ fun LedgerSearchAndFilterBar(
     val semantic = LocalKhataSemanticColors.current
     var sortMenuExpanded by remember { mutableStateOf(false) }
 
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        // View Switcher: Serial / All Entries vs Customer Folders
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                ViewModeTab(
+                    label = "${stringResource(id = R.string.view_all_entries)} (${summary.totalEntries})",
+                    icon = Icons.Rounded.ViewList,
+                    selected = viewMode == LedgerViewMode.ALL_ENTRIES,
+                    onClick = { onViewModeSelected(LedgerViewMode.ALL_ENTRIES) },
+                    testTag = "view_mode_all_entries",
+                    modifier = Modifier.weight(1f)
+                )
+                ViewModeTab(
+                    label = "${stringResource(id = R.string.view_customer_folders)} (${summary.totalCustomers})",
+                    icon = Icons.Rounded.FolderSpecial,
+                    selected = viewMode == LedgerViewMode.CUSTOMER_FOLDERS,
+                    onClick = { onViewModeSelected(LedgerViewMode.CUSTOMER_FOLDERS) },
+                    testTag = "view_mode_customer_folders",
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        // Fast Search Bar (matches Serial No., Name, Address, Mobile, Work)
         OutlinedTextField(
             value = searchQuery,
             onValueChange = onSearchQueryChange,
@@ -66,7 +117,9 @@ fun LedgerSearchAndFilterBar(
             placeholder = {
                 Text(
                     text = stringResource(id = R.string.search_placeholder),
-                    style = MaterialTheme.typography.bodyMedium
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             },
             leadingIcon = {
@@ -99,8 +152,7 @@ fun LedgerSearchAndFilterBar(
             )
         )
 
-        Spacer(modifier = Modifier.height(10.dp))
-
+        // 4 Filter Chips + Sort Dropdown
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -112,7 +164,7 @@ fun LedgerSearchAndFilterBar(
                 selected = activeFilter == LedgerFilter.ALL,
                 onClick = { onFilterSelected(LedgerFilter.ALL) },
                 modifier = Modifier.testTag("filter_all_chip"),
-                label = { Text("${stringResource(id = R.string.filter_all)} (${summary.totalCustomers})") },
+                label = { Text("${stringResource(id = R.string.filter_all)} (${summary.totalEntries})") },
                 leadingIcon = if (activeFilter == LedgerFilter.ALL) {
                     {
                         Icon(
@@ -171,9 +223,28 @@ fun LedgerSearchAndFilterBar(
                 )
             )
 
+            FilterChip(
+                selected = activeFilter == LedgerFilter.MIXING_COMPLETE,
+                onClick = { onFilterSelected(LedgerFilter.MIXING_COMPLETE) },
+                modifier = Modifier.testTag("filter_mixing_complete_chip"),
+                label = { Text("${stringResource(id = R.string.filter_mixing_complete)} (${summary.mixingCompleteCount})") },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.TaskAlt,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = semantic.whatsappTealContainer,
+                    selectedLabelColor = semantic.whatsappTeal,
+                    selectedLeadingIconColor = semantic.whatsappTeal
+                )
+            )
+
             Box {
                 FilterChip(
-                    selected = sortOption != LedgerSort.NEWEST,
+                    selected = sortOption != LedgerSort.SERIAL_DESC,
                     onClick = { sortMenuExpanded = true },
                     modifier = Modifier.testTag("sort_options_chip"),
                     label = { Text(sortOption.label) },
@@ -209,6 +280,51 @@ fun LedgerSearchAndFilterBar(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ViewModeTab(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .height(48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+        tonalElevation = if (selected) 2.dp else 0.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
